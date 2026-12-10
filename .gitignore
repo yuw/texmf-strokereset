@@ -1,0 +1,6 @@
+doc/test/*
+!doc/test/run.sh
+!doc/test/fig.tex
+!doc/test/t.tex
+!doc/test/u.tex
+doc/backup/

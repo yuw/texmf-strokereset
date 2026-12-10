@@ -1,0 +1,106 @@
+%
+% strokereset.sty --- 図版をPDFの既定の線の状態から描かせる
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License．全文はリポジトリのLICENSEにある．
+% <https://github.com/yuw/texmf-strokereset>
+%
+% 問題・仕組み・命令・対応するエンジンは，リポジトリのREADME.mdに書いてある．
+%
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{strokereset}[2026/12/10 v20261210.0 Reset PDF graphics state for included graphics]
+
+\newcommand\strokereset@state{1 w 0 J 0 j 10 M [] 0 d}
+\newcommand\strokeresetset[1]{\def\strokereset@state{#1}}
+\newif\ifstrokereset@on \strokereset@ontrue
+\newcommand\strokeresetoff{\strokereset@onfalse}
+\newcommand\strokereseton{\strokereset@ontrue}
+
+% 出力の経路ごとに「生のPDF演算子」と「箱をFormに入れて呼ぶ」を決める．
+% PDFを直接出すエンジンは読み込んだ時点で分かる．DVIを経る経路は，
+% graphicsのドライバ（\Gin@driver）を見て決めるので，適用するとき（\strokereset@patch）に決める．
+\let\strokereset@backend\relax
+\ifdefined\saveboxresource
+  \ifdefined\pdfextension
+    \ifnum\outputmode>\z@
+      \def\strokereset@backend{luatex}%
+      \def\strokereset@literal#1{\pdfextension literal direct{#1}}%
+      \def\strokereset@xform#1{\saveboxresource#1\useboxresource\lastsavedboxresourceindex}%
+    \fi
+  \fi
+\else
+  \ifdefined\pdfxform
+    \ifnum\pdfoutput>\z@
+      \def\strokereset@backend{pdftex}%
+      \def\strokereset@literal#1{\pdfliteral direct{#1}}%
+      \def\strokereset@xform#1{\pdfxform#1\pdfrefxform\pdflastxform}%
+    \fi
+  \fi
+\fi
+
+% dvipdfmx・xdvipdfmx：Formは名前で呼ぶので，図版ごとに番号を振る．
+% bxobjからexobjまでに出たものはFormの中身になり，ページには出ない．
+% Formの原点はbxobjを置いた点で，uxobjを置いた点に描かれる．
+% 番号はレジスタでなくマクロで持つ．レジスタを1つ割り当てるだけでも，
+% ほかのパッケージが割り当てる番号がずれ，文書の組版が変わることがあるため．
+\def\strokereset@n{0}
+\def\strokereset@dvi@literal#1{\special{pdf:code #1}}
+\def\strokereset@dvi@xform#1{%
+  \xdef\strokereset@n{\the\numexpr\strokereset@n+1\relax}%
+  \edef\strokereset@name{@strokereset\strokereset@n}%
+  \edef\strokereset@dims{width \the\wd#1\space height \the\ht#1\space
+    depth \the\dp#1}%
+  \edef\strokereset@size{\wd\z@\the\wd#1\ht\z@\the\ht#1\dp\z@\the\dp#1}%
+  \setbox#1\hbox{%
+    \special{pdf:bxobj \strokereset@name\space\strokereset@dims}%
+    \box#1%
+    \special{pdf:exobj}}%
+  \wd#1\z@ \ht#1\z@ \dp#1\z@
+  \box#1%
+  \special{pdf:uxobj \strokereset@name}%
+  \setbox\z@\hbox{}\strokereset@size\box\z@}
+
+\def\strokereset@choose{%
+  \ifx\strokereset@backend\relax
+    \ifx\Gin@driver\@undefined\else
+      \edef\strokereset@tmp{\Gin@driver}%
+      \ifnum0\ifx\strokereset@tmp\strokereset@dvipdfmx 1\fi
+             \ifx\strokereset@tmp\strokereset@xetex 1\fi>\z@
+        \def\strokereset@backend{dvipdfmx}%
+        \let\strokereset@literal\strokereset@dvi@literal
+        \let\strokereset@xform\strokereset@dvi@xform
+      \fi
+    \fi
+  \fi}
+\def\strokereset@dvipdfmx{dvipdfmx.def}
+\def\strokereset@xetex{xetex.def}
+
+\def\strokereset@patch{%
+  \ifx\Ginclude@graphics\@undefined\else
+    \ifx\strokereset@orig\@undefined
+      \strokereset@choose
+      \ifx\strokereset@backend\relax
+        \PackageInfo{strokereset}{The graphics driver is not supported\MessageBreak
+          (\ifx\Gin@driver\@undefined unknown\else\Gin@driver\fi).\MessageBreak
+          Included graphics are left as they are}%
+        \let\strokereset@orig\relax
+      \else
+        \let\strokereset@orig\Ginclude@graphics
+        \def\Ginclude@graphics##1{%
+          \ifstrokereset@on
+            \hbox{%
+              \setbox\@tempboxa\hbox{%
+                \strokereset@literal{\strokereset@state}%
+                \strokereset@orig{##1}}%
+              \strokereset@xform\@tempboxa}%
+          \else
+            \strokereset@orig{##1}%
+          \fi}%
+      \fi
+    \fi
+  \fi}
+% graphicsをこのパッケージより後に読む場合のために，文書の始めにもう一度適用する．
+\strokereset@patch
+\AtBeginDocument{\strokereset@patch}
+
+\endinput

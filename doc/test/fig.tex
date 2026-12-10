@@ -1,0 +1,5 @@
+% 線幅を指定せずに水平線を1本引くだけの図版（呼び出し側の線幅を引き継ぐかを見る）
+\pdfoutput=1 \nopagenumbers \pdfpagewidth=100bp \pdfpageheight=20bp
+\hoffset=-1in \voffset=-1in \parindent=0pt \topskip=0pt
+\vbox to 20bp{\vss\hbox to 100bp{\pdfliteral{0 10 m 100 10 l S}\hss}\vss}
+\bye
