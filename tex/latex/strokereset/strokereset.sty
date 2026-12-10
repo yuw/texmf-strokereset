@@ -8,7 +8,7 @@
 % 問題・仕組み・命令・対応するエンジンは，リポジトリのREADME.mdに書いてある．
 %
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{strokereset}[2026/12/10 v20261210.0 Reset PDF graphics state for included graphics]
+\ProvidesPackage{strokereset}[2026/12/10 v20261210.1 Reset PDF graphics state for included graphics]
 
 \newcommand\strokereset@state{1 w 0 J 0 j 10 M [] 0 d}
 \newcommand\strokeresetset[1]{\def\strokereset@state{#1}}
@@ -75,31 +75,63 @@
 \def\strokereset@dvipdfmx{dvipdfmx.def}
 \def\strokereset@xetex{xetex.def}
 
+% 図版の種類ごとの命令（\Ginclude@pdf，\Ginclude@pngなど）の出力をFormに入れる．
+% \Ginclude@graphicsごと包まないのは，タグ付きPDFの印（BDC／EMC）がその中の\Gin@setfileで置かれ，Formの中に入ってしまうからである．
+% 種類ごとの命令の出す箱は，dvipdfmxでは大きさが0なので，graphicsが求める大きさをここで与えてからFormに入れる．
+\def\strokereset@wrap#1{%
+  \ifstrokereset@on
+    \hbox{%
+      \setbox\@tempboxa\hbox{%
+        \strokereset@literal{\strokereset@state}%
+        #1}%
+      \wd\@tempboxa\Gin@req@width
+      \ht\@tempboxa\Gin@req@height
+      \dp\@tempboxa\z@
+      \strokereset@xform\@tempboxa}%
+  \else
+    #1%
+  \fi}
+
+% 種類の名前は，拡張子の規則（\Gin@rule@<拡張子>）の最初の要素から取る．
+% 同じ種類を2度包まないよう，包んだ種類には印（\strokereset@done@<種類>）を付ける．
+\def\strokereset@first#1#2#3{#1}
+\def\strokereset@wraptype#1{%
+  \expandafter\ifx\csname Ginclude@#1\endcsname\relax\else
+    \expandafter\ifx\csname strokereset@done@#1\endcsname\relax
+      \expandafter\let\csname strokereset@done@#1\endcsname\@empty
+      \expandafter\let\csname strokereset@orig@#1\expandafter\endcsname
+        \csname Ginclude@#1\endcsname
+      \expandafter\edef\csname Ginclude@#1\endcsname##1{%
+        \noexpand\strokereset@wrap{%
+          \expandafter\noexpand\csname strokereset@orig@#1\endcsname{##1}}}%
+    \fi
+  \fi}
+\def\strokereset@wraprule#1{%
+  \expandafter\ifx\csname Gin@rule@#1\endcsname\relax\else
+    \edef\strokereset@tmp{\expandafter\expandafter\expandafter
+      \strokereset@first\csname Gin@rule@#1\endcsname{}}%
+    \expandafter\strokereset@wraptype\expandafter{\strokereset@tmp}%
+  \fi}
+
 \def\strokereset@patch{%
   \ifx\Ginclude@graphics\@undefined\else
-    \ifx\strokereset@orig\@undefined
+    \ifx\strokereset@info\@undefined
       \strokereset@choose
       \ifx\strokereset@backend\relax
         \PackageInfo{strokereset}{The graphics driver is not supported\MessageBreak
           (\ifx\Gin@driver\@undefined unknown\else\Gin@driver\fi).\MessageBreak
           Included graphics are left as they are}%
-        \let\strokereset@orig\relax
-      \else
-        \let\strokereset@orig\Ginclude@graphics
-        \def\Ginclude@graphics##1{%
-          \ifstrokereset@on
-            \hbox{%
-              \setbox\@tempboxa\hbox{%
-                \strokereset@literal{\strokereset@state}%
-                \strokereset@orig{##1}}%
-              \strokereset@xform\@tempboxa}%
-          \else
-            \strokereset@orig{##1}%
-          \fi}%
+        \let\strokereset@info\relax
       \fi
     \fi
+    \ifx\strokereset@backend\relax\else
+      \edef\strokereset@tmp{\Gin@extensions}%
+      \@for\strokereset@ext:=\strokereset@tmp\do{%
+        \expandafter\strokereset@wraprule\expandafter{\strokereset@ext}}%
+      \strokereset@wraprule{*}%
+    \fi
   \fi}
-% graphicsをこのパッケージより後に読む場合のために，文書の始めにもう一度適用する．
+% graphicsをこのパッケージより後に読む場合と，文書の前文で\DeclareGraphicsRuleを足す場合のために，文書の始めにもう一度適用する．
 \strokereset@patch
 \AtBeginDocument{\strokereset@patch}
 

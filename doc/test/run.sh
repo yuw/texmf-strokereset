@@ -39,3 +39,27 @@ for e in platex uplatex; do for v in on off; do
   dvipdfmx -q u-$e-$v.dvi
   echo "u-$e-$v: $(mutool trace u-$e-$v.pdf | grep -o 'stroke_path linewidth="[^"]*"' | sed 's/.*="//;s/"//' | tr '\n' ' ')（PDF，EPSの順）"
 done; done
+# タグ付きPDF（LuaLaTeX・pdfLaTeX）：印の並びと構造木がありとなしで同じか，verapdfでPDF/UA-2に合格するか
+for e in lualatex pdflatex; do
+  for v in on off; do
+    j=tag-$e-$v; pre=''; [ $v = off ] && pre='\def\GSOFF{}'
+    for i in 1 2; do $e -interaction=nonstopmode -jobname=$j "$pre\\input tag" >/dev/null 2>&1 || true; done
+    grep -q '^!' $j.log && echo "$j: TeXエラー"
+    # ページの内容のストリームだけを取り出す（Formの中身は含めない）
+    for o in $(qpdf --json --json-key=pages $j.pdf | python3 -c 'import json,sys
+for p in json.load(sys.stdin)["pages"]:
+    for c in p["contents"]: print(c.split()[0])'); do
+      qpdf --show-object=$o --filtered-stream-data $j.pdf
+    done | grep -a -E 'BDC|BMC|EMC|Do$' \
+      | sed 's/MCID \([0-9]*\) *>>/MCID \1>>/; s/ <</<</; s/\/[FI][mM][0-9]* Do/Do/' > $j.mc
+    pdfinfo -struct-text $j.pdf > $j.struct
+  done
+  if cmp -s tag-$e-on.mc tag-$e-off.mc; then m=同じ; else m=違う; fi
+  if cmp -s tag-$e-on.struct tag-$e-off.struct; then s=同じ; else s=違う; fi
+  if command -v verapdf >/dev/null; then
+    u=$(verapdf --flavour ua2 --format text tag-$e-on.pdf 2>/dev/null | awk '{print $1}' | head -1)
+  else u=verapdfが無い; fi
+  w=$(mutool trace tag-$e-on.pdf 2>/dev/null | grep -o 'stroke_path linewidth="[^"]*"' | sed 's/.*="//;s/"//' | tr '\n' ' ')
+  wo=$(mutool trace tag-$e-off.pdf 2>/dev/null | grep -o 'stroke_path linewidth="[^"]*"' | sed 's/.*="//;s/"//' | tr '\n' ' ')
+  echo "tag-$e: あり[ $w] なし[ $wo] 印の並び:$m 構造木:$s PDF/UA-2:$u"
+done

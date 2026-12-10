@@ -40,10 +40,18 @@ line cap（`J`），line join（`j`），dash pattern（`d`）についても同
 
 ## 仕組み
 
-`graphics`の`\Ginclude@graphics`を包む．どの形式の図版も，この命令を通る．
+`graphics`が図版の種類ごとに呼ぶ命令（`\Ginclude@pdf`，`\Ginclude@png`など）を包む．
+包む種類は，拡張子の規則（`\Gin@extensions`と`\Gin@rule@<拡張子>`）に出てくるものすべてである．
 
-1. 図版の箱をForm XObjectに入れる．
+1. 種類ごとの命令が出す箱を，`graphics`が求める大きさにしてから，Form XObjectに入れる．
 2. Formの中の先頭で，既定の状態（`1 w 0 J 0 j 10 M [] 0 d`）を置く．
+
+その外側の`\Ginclude@graphics`ごと包まないのは，タグ付きPDF（`\DocumentMetadata{tagging=on}`）のためである．
+タグ付きPDFでは，図版の内容の印（`BDC`／`EMC`）が`\Ginclude@graphics`の中で種類ごとの命令の前後に置かれる．
+`\Ginclude@graphics`ごとFormに入れると，この印までFormの中に入り，構造木のFigureが内容を持たなくなる．
+種類ごとの命令だけを包めば，印はページの内容に残り，Formに入るのは図版そのものだけになる．
+
+`\DeclareGraphicsRule`で規則を足す場合は，前文で足せば，文書の始めに包む．本文の中で足した種類は包まない．
 
 Formの呼び出しは，前後でグラフィックス状態を保存して元に戻す．そのため，置いた状態が外へ漏れることはない．
 色（`g`・`G`・`cs`・`CS`）は戻さない．`\color`で図版に色を付ける使い方を壊さないためである．
@@ -83,7 +91,7 @@ EPSの図版は，dvipdfmxがGhostscriptで別のPDFに変換して置くので�
 
 ## 試験
 
-`doc/test/run.sh`で組んで確かめる．`mutool`と`pdftops`を使う．
+`doc/test/run.sh`で組んで確かめる．`mutool`，`pdftops`，`qpdf`，`pdfinfo`，`verapdf`を使う（`verapdf`が無ければ，その検証だけ飛ばす）．
 線幅と位置は，`mutool trace`が報告する値で見る．
 
 ### 図版と文書
@@ -115,6 +123,25 @@ EPSの図版は，dvipdfmxがGhostscriptで別のPDFに変換して置くので�
 PDFの図版の線幅が，ありで1，なしで0.3になることを見る．EPSの図版は，ありとなしで同じになることを見る．
 ただし，`pdftops`で作るEPSは自分で線幅を指定しているので，EPSの図版は，呼び出し側の線幅を
 引き継がないことの確かめにはならない．EPSの図版を置いても，エラーなく組めることの確かめである．
+
+### タグ付きPDF
+
+`tag.tex`は，`\DocumentMetadata{tagging=on,pdfstandard=ua-2}`で組む文書である．
+直前に線幅0.3を置いてから，代替テキスト付きの図版（構造木ではFigure）と，アーティファクトとして扱う図版を置く．
+LuaLaTeXとpdfLaTeXで，strokeresetのありとなしの2通りに組む．`qpdf`，`pdfinfo`，`verapdf`も使う．
+
+| 見るもの | 想定する結果 | 確かめること |
+|---|---|---|
+| 図版の中の線幅 | ありで1，なしで0.3 | タグ付きPDFでもstrokeresetが効く |
+| ページの内容の印（`BDC`・`BMC`・`EMC`）と図版の呼び出し（`Do`）の並び | ありとなしで同じ | 印がFormの中に入らず，ページの内容に残る |
+| 構造木（`pdfinfo -struct-text`） | ありとなしで同じ | Figureが内容とBBoxを持ったままである |
+| `verapdf`のPDF/UA-2の検証 | 合格 | タグ付きPDFとして壊れていない |
+
+印の並びを比べるときは，図版の呼び出しの名前（なしでは`/Im1`，ありでは`/Fm1`）をそろえる．
+Formの中身は比べない．
+
+`\Ginclude@graphics`ごとFormに入れる実装では，印の並びと構造木が「違う」と出る．
+`verapdf`の検証は，その実装でも合格になるので，この誤りは見つけられない．
 
 ## ライセンス
 

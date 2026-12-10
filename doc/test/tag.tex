@@ -1,0 +1,19 @@
+% タグ付きPDFの試験：図版の印（BDC／EMC）と構造木が，strokeresetのありとなしで同じになるかを見る．
+% 1つめの図版は代替テキスト付きのFigure，2つめはアーティファクトとして置く．
+% どちらも直前に線幅0.3を置き，図版の中の線がありで1，なしで0.3になることも見る．
+\DocumentMetadata{tagging=on,pdfstandard=ua-2,lang=en}
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{strokereset}
+\usepackage{hyperref}
+\hypersetup{pdftitle={strokereset tagging test}}
+\makeatletter
+\newcommand\setlw{%
+  \ifdefined\pdfextension \pdfextension literal direct{0.3 w}\else\pdfliteral direct{0.3 w}\fi}
+\makeatother
+\begin{document}
+\ifdefined\GSOFF\strokeresetoff\fi
+Text \setlw\includegraphics[alt={A horizontal line}]{fig} more.
+
+\setlw\includegraphics[artifact]{fig}
+\end{document}
