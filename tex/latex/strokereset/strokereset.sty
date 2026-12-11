@@ -8,10 +8,38 @@
 % 問題・仕組み・命令・対応するエンジンは，リポジトリのREADME.mdに書いてある．
 %
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{strokereset}[2026/12/10 v20261210.1 Reset PDF graphics state for included graphics]
+\ProvidesPackage{strokereset}[2026/12/11 v20261211.0 Reset PDF graphics state for included graphics]
 
 \newcommand\strokereset@state{1 w 0 J 0 j 10 M [] 0 d}
-\newcommand\strokeresetset[1]{\def\strokereset@state{#1}}
+\newcommand\strokeresetset[1]{\def\strokereset@state{#1}\strokereset@check{#1}}
+% 演算子列のqとQが釣り合っているかを調べる．
+% 釣り合っていないと，図版の後の内容まで状態が崩れたPDFができるので，警告する．
+% 空白で区切った語を順に見て，qで1つ増やし，Qで1つ減らす．
+% 途中で負になるか，終わりで0でなければ，釣り合っていない．
+\edef\strokereset@q{\detokenize{q}}
+\edef\strokereset@Q{\detokenize{Q}}
+\def\strokereset@check#1{%
+  \def\strokereset@depth{0}\let\strokereset@bad\relax
+  \edef\strokereset@tmp{\detokenize{#1} \noexpand\@nil\space}%
+  \expandafter\strokereset@scan\strokereset@tmp
+  \ifnum\strokereset@depth=\z@\else\let\strokereset@bad\@empty\fi
+  \ifx\strokereset@bad\relax\else
+    \PackageWarning{strokereset}{Unbalanced q/Q in the operators given to\MessageBreak
+      \string\strokeresetset.\MessageBreak
+      The graphics state after a graphic may be broken}%
+  \fi}
+\def\strokereset@scan#1 {%
+  \def\strokereset@word{#1}%
+  \ifx\strokereset@word\strokereset@nil\else
+    \ifx\strokereset@word\strokereset@q
+      \edef\strokereset@depth{\the\numexpr\strokereset@depth+1\relax}%
+    \else\ifx\strokereset@word\strokereset@Q
+      \edef\strokereset@depth{\the\numexpr\strokereset@depth-1\relax}%
+      \ifnum\strokereset@depth<\z@ \let\strokereset@bad\@empty \fi
+    \fi\fi
+    \expandafter\strokereset@scan
+  \fi}
+\def\strokereset@nil{\@nil}
 \newif\ifstrokereset@on \strokereset@ontrue
 \newcommand\strokeresetoff{\strokereset@onfalse}
 \newcommand\strokereseton{\strokereset@ontrue}
@@ -38,27 +66,13 @@
   \fi
 \fi
 
-% dvipdfmx・xdvipdfmx：Formは名前で呼ぶので，図版ごとに番号を振る．
-% bxobjからexobjまでに出たものはFormの中身になり，ページには出ない．
-% Formの原点はbxobjを置いた点で，uxobjを置いた点に描かれる．
-% 番号はレジスタでなくマクロで持つ．レジスタを1つ割り当てるだけでも，
-% ほかのパッケージが割り当てる番号がずれ，文書の組版が変わることがあるため．
-\def\strokereset@n{0}
+% dvipdfmx・xdvipdfmx：Formを作らず，pdf:btransとpdf:etransで囲む．
+% この2つは，グラフィックス状態を保存し（q），元に戻す（Q）．
+% dvipdfmxは位置を自分で管理しているので，囲んでも後ろの文字の位置は変わらない．
+% 名前の付いたForm（pdf:bxobj）を使わないのは，図版を入れた箱が使い回されると，同じ名前の定義が何度も出て，dvipdfmxが警告するためである．
 \def\strokereset@dvi@literal#1{\special{pdf:code #1}}
 \def\strokereset@dvi@xform#1{%
-  \xdef\strokereset@n{\the\numexpr\strokereset@n+1\relax}%
-  \edef\strokereset@name{@strokereset\strokereset@n}%
-  \edef\strokereset@dims{width \the\wd#1\space height \the\ht#1\space
-    depth \the\dp#1}%
-  \edef\strokereset@size{\wd\z@\the\wd#1\ht\z@\the\ht#1\dp\z@\the\dp#1}%
-  \setbox#1\hbox{%
-    \special{pdf:bxobj \strokereset@name\space\strokereset@dims}%
-    \box#1%
-    \special{pdf:exobj}}%
-  \wd#1\z@ \ht#1\z@ \dp#1\z@
-  \box#1%
-  \special{pdf:uxobj \strokereset@name}%
-  \setbox\z@\hbox{}\strokereset@size\box\z@}
+  \special{pdf:btrans}\box#1\special{pdf:etrans}}
 
 \def\strokereset@choose{%
   \ifx\strokereset@backend\relax
@@ -78,8 +92,11 @@
 % 図版の種類ごとの命令（\Ginclude@pdf，\Ginclude@pngなど）の出力をFormに入れる．
 % \Ginclude@graphicsごと包まないのは，タグ付きPDFの印（BDC／EMC）がその中の\Gin@setfileで置かれ，Formの中に入ってしまうからである．
 % 種類ごとの命令の出す箱は，dvipdfmxでは大きさが0なので，graphicsが求める大きさをここで与えてからFormに入れる．
+% graphicsが図版を置く途中（\Gin@setfileの中）でなければ，何もせず元の命令に渡す．
+% 求める大きさ（\Gin@req@width，\Gin@req@height）は，その途中でだけ正しい値を持つ．
+% ほかのパッケージが種類ごとの命令を直接呼んだときに，でたらめな大きさのFormを作らないためである．
 \def\strokereset@wrap#1{%
-  \ifstrokereset@on
+  \ifnum0\ifstrokereset@on\ifx\strokereset@inside\@empty 1\fi\fi>\z@
     \hbox{%
       \setbox\@tempboxa\hbox{%
         \strokereset@literal{\strokereset@state}%
@@ -113,21 +130,61 @@
     \expandafter\strokereset@wraptype\expandafter{\strokereset@tmp}%
   \fi}
 
+% 図版を置くたびに，その図版の種類を包む．
+% graphicsは，図版を置くとき\Gin@setfile{種類}{読むファイル}{図版}を呼ぶ．
+% その手前で種類を包めば，本文で足した種類や，拡張子の一覧にない拡張子の図版も漏れない．
+% \Gin@setfileが3つの引数を取る命令でなければ，graphicsの作りが変わっているので，手を付けない．
+\def\strokereset@setfile#1#2#3{%
+  \let\strokereset@inside\@empty
+  \strokereset@wraptype{#1}%
+  \strokereset@orig@setfile{#1}{#2}{#3}}
+\def\strokereset@threeargs#1#2#3{}
+\edef\strokereset@sig{\meaning\strokereset@threeargs}
+\def\strokereset@hook{%
+  \ifx\strokereset@hooked\@undefined
+    \edef\strokereset@tmp{\expandafter\strokereset@head\meaning\Gin@setfile
+      ..............\@nil}%
+    \ifx\strokereset@tmp\strokereset@sig
+      \let\strokereset@orig@setfile\Gin@setfile
+      \let\Gin@setfile\strokereset@setfile
+    \else
+      \PackageInfo{strokereset}{\string\Gin@setfile\space is not as expected.\MessageBreak
+        Only the graphics types known at \string\begin{document}\MessageBreak
+        are handled}%
+      \let\strokereset@inside\@empty
+    \fi
+    \let\strokereset@hooked\relax
+  \fi}
+% \meaningの先頭の14字（「macro:#1#2#3->」の長さ）を取り出す．
+\def\strokereset@head#1#2#3#4#5#6#7#8#9{#1#2#3#4#5#6#7#8#9\strokereset@head@}
+\def\strokereset@head@#1#2#3#4#5#6\@nil{#1#2#3#4#5}
+
+% 拡張子の一覧にある種類を，まとめて包む．
+% \Gin@setfileを包む仕掛けが，ほかのパッケージの再定義で外れたときの備えである．
 \def\strokereset@patch{%
   \ifx\Ginclude@graphics\@undefined\else
     \ifx\strokereset@info\@undefined
       \strokereset@choose
       \ifx\strokereset@backend\relax
-        \PackageInfo{strokereset}{The graphics driver is not supported\MessageBreak
+        \PackageWarningNoLine{strokereset}{The graphics driver is not supported\MessageBreak
           (\ifx\Gin@driver\@undefined unknown\else\Gin@driver\fi).\MessageBreak
-          Included graphics are left as they are}%
+          Included graphics are left as they are.\MessageBreak
+          With (u)pLaTeX, give the option `dvipdfmx'\MessageBreak
+          to the class or to graphicx}%
         \let\strokereset@info\relax
       \fi
     \fi
     \ifx\strokereset@backend\relax\else
-      \edef\strokereset@tmp{\Gin@extensions}%
-      \@for\strokereset@ext:=\strokereset@tmp\do{%
-        \expandafter\strokereset@wraprule\expandafter{\strokereset@ext}}%
+      \ifx\Gin@setfile\@undefined
+        \PackageInfo{strokereset}{\string\Gin@setfile\space is not defined}%
+      \else
+        \strokereset@hook
+      \fi
+      \ifx\Gin@extensions\@undefined\else
+        \edef\strokereset@tmp{\Gin@extensions}%
+        \@for\strokereset@ext:=\strokereset@tmp\do{%
+          \expandafter\strokereset@wraprule\expandafter{\strokereset@ext}}%
+      \fi
       \strokereset@wraprule{*}%
     \fi
   \fi}

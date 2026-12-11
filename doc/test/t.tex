@@ -1,6 +1,6 @@
 % strokeresetの試験：図版の直前に線幅0.3を置き，図版の中の線が1になるかを見る．
 % \strokeresetoffで引き継ぐことと，A・B・図版の位置がありとなしで同じことも見る．
-% 使い方：\def\GSOFF{}を先に定義するとstrokeresetを止めて組む（比較用）．
+% 使い方：\def\WITHOUTSTROKERESET{}を先に定義するとstrokeresetを止めて組む（比較用）．
 \documentclass[\DRIVER]{article}
 \usepackage{graphicx}
 \usepackage{strokereset}
@@ -12,7 +12,7 @@
   \else\special{pdf:code 0.3 w}\fi\fi}
 \makeatother
 \begin{document}
-\ifdefined\GSOFF\strokeresetoff\fi
+\ifdefined\WITHOUTSTROKERESET\strokeresetoff\fi
 \setlw A\includegraphics{fig}B\fbox{\includegraphics[scale=.5,angle=30]{fig}}C
 
 \setlw{\strokeresetoff\includegraphics{fig}}D

@@ -1,0 +1,18 @@
+% guard.tex：\strokeresetsetの引数の検査と，図版を置く途中でないときの逃げ道を確かめる．
+% 警告は，2番めと3番めの\strokeresetsetでだけ出る（合わせて2つ）．
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{strokereset}
+\begin{document}
+\strokeresetset{1 w}
+\strokeresetset{q 1 w}
+\strokeresetset{Q 1 w q}
+\strokeresetset{q 1 w Q 0 J}
+\strokeresetset{1 w 0 J 0 j 10 M [] 0 d}
+% graphicsが図版を置く途中でないところで，包む命令を直接呼ぶ．中身がそのまま出ればよい（2つの幅が同じ）．
+\makeatletter
+\setbox0\hbox{\strokereset@wrap{GUARD}}\typeout{GUARDWIDTH: \the\wd0}
+\setbox2\hbox{GUARD}\typeout{PLAINWIDTH: \the\wd2}
+\makeatother
+\includegraphics{fig}
+\end{document}

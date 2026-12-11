@@ -1,0 +1,41 @@
+% opt.tex：図版の置き方をいろいろに変えて，strokeresetが効くことと，描画が変わらないことを確かめる．
+% 使い方：\CASEに場合の番号を，\DRIVERにgraphicsのドライバを，先に定義して読む．
+% \def\WITHOUTSTROKERESET{}を先に定義するとstrokeresetを止めて組む（比較用）．
+% \def\NOLW{}を先に定義すると，図版の前に線幅を置かない（描画の比較用）．
+\documentclass{article}
+\usepackage[\DRIVER]{graphicx}
+% 場合4のために，PDFの図版を置く命令の写しを，別の種類「xyz」として用意する．
+\makeatletter\let\Ginclude@xyz\Ginclude@pdf
+\ifdefined\Gread@pdf\let\Gread@xyz\Gread@pdf\fi\makeatother
+\usepackage{strokereset}
+\makeatletter
+\newcommand\setlw{%
+  \ifdefined\NOLW\else
+  \ifdefined\pdfextension
+    \ifnum\outputmode>\z@ \pdfextension literal direct{0.3 w}\else\special{pdf:code 0.3 w}\fi
+  \else\ifdefined\pdfliteral
+    \ifnum\pdfoutput>\z@ \pdfliteral direct{0.3 w}\else\special{pdf:code 0.3 w}\fi
+  \else\special{pdf:code 0.3 w}\fi\fi\fi}
+\makeatother
+% PDFを直接出すエンジンは図版の大きさを自分で読む．DVIを経る経路では，bbで与える．
+\ifdefined\Gread@pdf\newcommand\XYZ{\includegraphics{fig.xyz}}%
+\else\newcommand\XYZ{\includegraphics[bb=0 0 100 20]{fig.xyz}}\fi
+\newsavebox\B
+\begin{document}
+\ifdefined\WITHOUTSTROKERESET\strokeresetoff\fi
+\ifcase\CASE
+\or % 1：図版を入れた箱を使い回す．
+  \sbox\B{\includegraphics{fig}}\setlw\usebox\B\par\setlw\usebox\B\newpage\setlw\usebox\B
+\or % 2：trimで切り抜く．
+  \setlw\includegraphics[trim=20bp 5bp 20bp 5bp,clip]{fig}X
+\or % 3：viewportで切り抜き，幅を指定する．
+  \setlw\includegraphics[viewport=0 0 60 20,clip,width=3cm]{fig}X
+\or % 4：本文で足した種類の図版．
+  \DeclareGraphicsRule{.xyz}{xyz}{.xyz}{}\setlw\XYZ X
+\or % 5：大文字の拡張子．
+  \setlw\includegraphics{cap.PDF}X
+\or % 6：幅と高さの同時指定と，回転．
+  \setlw\includegraphics[width=3cm,height=1cm]{fig}X%
+  \setlw\includegraphics[angle=90,origin=c,totalheight=2cm]{fig}X
+\fi
+\end{document}

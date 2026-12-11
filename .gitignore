@@ -5,3 +5,9 @@ doc/test/*
 !doc/test/u.tex
 doc/backup/
 !doc/test/tag.tex
+doc/latex/strokereset/*.aux
+doc/latex/strokereset/*.log
+doc/latex/strokereset/*.out
+doc/latex/strokereset/*.toc
+!doc/test/opt.tex
+!doc/test/guard.tex
