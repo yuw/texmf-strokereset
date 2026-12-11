@@ -16,7 +16,7 @@
   \large 図版をPDFの既定の線の状態から描かせる\\[.3\baselineskip]
   \normalsize マニュアル}
 \author{木枝祐介}
-\date{v20261211.0}
+\date{v20261211.1}
 
 \begin{document}
 \maketitle
@@ -186,6 +186,7 @@ cp -R tex doc "$(kpsewhich -var-value=TEXMFHOME)"/
 引数は，PDFの内容ストリームにそのまま書かれる．正しいPDFの演算子列を書くこと．
 演算子列の中の\op{q}と\op{Q}が釣り合っていないときは，警告する．
 釣り合っていないと，図版の後に続く内容まで状態が崩れたPDFができるためである．
+\op{gs}演算子があるときも，警告する（\ref{sec:scope}節）．
 ほかの誤りは調べない．
 
 \begin{code}
@@ -216,7 +217,14 @@ cp -R tex doc "$(kpsewhich -var-value=TEXMFHOME)"/
   \item \kyocho{座標変換とクリッピング}．図版の位置と大きさを決めるもので，引き継がなければならない．
 \end{itemize}
 
-色などを戻したいときは，\cs{strokeresetset}で演算子列に加える（\ref{sec:commands}節）．
+色を戻したいときは，\cs{strokeresetset}で演算子列に加える（\ref{sec:commands}節）．
+
+不透明度など，ExtGStateの辞書で設定する値は，\cs{strokeresetset}でも戻せない．
+これらを設定する\op{gs}演算子は，名前の付いた辞書をリソースから呼び出す．
+\hologo{LuaTeX}と\hologo{pdfTeX}では，図版を入れるForm XObjectが自分のリソースを持ち，そこに辞書が無いので，
+\op{gs}は効かない（エラーにも警告にもならず，無視される）．
+dvipdfmxでは，辞書が見つからずに，壊れたPDFができることがある．
+そのため，\cs{strokeresetset}の引数に\op{gs}があると，警告する．
 
 \subsection{線幅0の線}
 
@@ -333,7 +341,8 @@ PDFの図版の前後を\op{q}と\op{Q}で囲み，そのあいだで状態を�
     同じ図版を何度も置いても，図版そのものは1つのままである．
   \item 色，不透明度，文字の状態は戻さない（\ref{sec:scope}節）．
   \item 図版の中で指定された値は変えない．線幅0の線（\op{0 w}）も変えない．
-  \item \cs{strokeresetset}の引数は，\op{q}と\op{Q}の釣り合いだけを調べる．
+  \item \cs{strokeresetset}の引数に，\op{gs}演算子は使えない．不透明度などは，\cs{strokeresetset}でも戻せない．
+  \item \cs{strokeresetset}の引数は，\op{q}と\op{Q}の釣り合いと，\op{gs}の有無だけを調べる．
     ほかの点で正しいPDFの演算子列かどうかは，確かめない．
 \end{itemize}
 
@@ -379,7 +388,7 @@ cd doc
     PDF/UA-2の検証（veraPDF）に合格すること．
   \item 図版を入れた箱の使い回し，切り抜き（\texttt{trim}，\texttt{viewport}），本文の中で足した種類，
     大文字の拡張子，回転のそれぞれで，効くことと，描画が変わらないこと．dvipdfmxが警告を出さないこと．
-  \item \cs{strokeresetset}の引数で\op{q}と\op{Q}が釣り合っていないときに，警告が出ること．
+  \item \cs{strokeresetset}の引数で\op{q}と\op{Q}が釣り合っていないときと，\op{gs}があるときに，警告が出ること．
   \item 対応していないドライバで，警告が1つ出ること．
 \end{itemize}
 

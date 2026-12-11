@@ -18,7 +18,7 @@
   \large Drawing included graphics from the default PDF line state\\[.3\baselineskip]
   \normalsize User manual}
 \author{Yuwsuke Kieda}
-\date{v20261211.0}
+\date{v20261211.1}
 
 \begin{document}
 \maketitle
@@ -194,6 +194,7 @@ Replaces the operators put at the start of a graphic by the argument. It obeys g
 The argument is written into the PDF content stream as it is. It must be a valid sequence of PDF operators.
 A warning is issued when \op{q} and \op{Q} in the argument do not balance,
 because an unbalanced sequence yields a PDF whose state is broken for the content that follows the graphic.
+A warning is also issued when the argument contains the operator \op{gs} (Section~\ref{sec:scope}).
 Nothing else is checked.
 
 \begin{code}
@@ -225,7 +226,14 @@ The following are inherited from the caller as before.
     They determine where and how large the graphic is, and must be inherited.
 \end{itemize}
 
-To reset colour or the like as well, add the operators with \cs{strokeresetset} (Section~\ref{sec:commands}).
+To reset colour as well, add the operators with \cs{strokeresetset} (Section~\ref{sec:commands}).
+
+Opacity and the other values set through an ExtGState dictionary cannot be reset with \cs{strokeresetset}.
+The operator \op{gs}, which sets them, invokes a named dictionary from the resources.
+With \hologo{LuaTeX} and \hologo{pdfTeX}, the form XObject that holds the graphic has its own resources,
+which lack the dictionary, so \op{gs} has no effect (it is ignored, with neither an error nor a warning).
+With dvipdfmx, the dictionary may not be found, and the PDF may be broken.
+A warning is therefore issued when the argument of \cs{strokeresetset} contains \op{gs}.
 
 \subsection{Lines of width 0}
 
@@ -348,8 +356,10 @@ It resets more than \pkg{strokereset} does: colour and the text state are reset 
     The graphic itself is still stored once, however many times it is placed.
   \item Colour, opacity and the text state are not reset (Section~\ref{sec:scope}).
   \item Values set inside a graphic are not changed. Lines of width 0 (\op{0 w}) are not changed either.
-  \item Only the balance of \op{q} and \op{Q} is checked in the argument of \cs{strokeresetset}.
-    Whether it is otherwise a valid sequence of PDF operators is not checked.
+  \item The operator \op{gs} cannot be used in the argument of \cs{strokeresetset}.
+    Opacity and the like cannot be reset with \cs{strokeresetset}.
+  \item In the argument of \cs{strokeresetset}, only the balance of \op{q} and \op{Q} and the presence of
+    \op{gs} are checked. Whether it is otherwise a valid sequence of PDF operators is not checked.
 \end{itemize}
 
 %======================================================================
@@ -397,7 +407,8 @@ The tests check the following.
   \item The package acts, and the rendering does not change, for each of: a box with a graphic used repeatedly,
     clipping (\texttt{trim}, \texttt{viewport}), a graphics type declared in the document body, an upper-case extension,
     and rotation. dvipdfmx issues no warning.
-  \item A warning is issued when \op{q} and \op{Q} do not balance in the argument of \cs{strokeresetset}.
+  \item A warning is issued when \op{q} and \op{Q} do not balance in the argument of \cs{strokeresetset},
+    and when the argument contains \op{gs}.
   \item One warning is issued with an unsupported driver.
 \end{itemize}
 

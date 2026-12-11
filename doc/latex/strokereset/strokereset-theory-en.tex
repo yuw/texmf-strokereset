@@ -30,7 +30,7 @@
   \large Requirements, definitions, propositions, proofs\\[.3\baselineskip]
   \normalsize Theory part}
 \author{Yuwsuke Kieda}
-\date{v20261211.0}
+\date{v20261211.1}
 
 \begin{document}
 \maketitle
@@ -262,6 +262,9 @@ Proposition~\ref{prop:indep} holds for $p\in\Lin'$ and $\sz'$, and Proposition~\
 $p\notin\Lin'$, by the same proofs.
 For example, if a colour is added to $R'$, colour no longer depends on the caller either.
 If $R'$ is $\set{w}{1}$ alone, only the line width is independent of the caller.
+Only operators that use no resources can be written in $R'$, however.
+Values set with \op{gs}, which invokes an ExtGState dictionary (opacity and the like), cannot be put into $R'$
+(see the manual).
 \end{stmt}
 
 %======================================================================
@@ -451,7 +454,8 @@ What cannot be said is listed as well.
   \item (R1) can be said only for the line parameters $\Lin$.
     A line that is open with respect to colour, opacity or the text state is drawn with the values of the caller,
     as (R4) says.
-    To make these independent too, replace the reset sequence (Remark~\ref{rem:set}).
+    To make colour independent, replace the reset sequence (Remark~\ref{rem:set}).
+    Values set with \op{gs}, such as opacity, cannot be made independent.
   \item Values set inside a graphic are not changed.
     A line for which the graphic sets the line width to 0 is drawn as the thinnest line of the output device,
     just as when the graphic is opened on its own.

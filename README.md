@@ -82,6 +82,11 @@ If a command for a type is called directly while `graphics` is not placing a gra
 and passes the call on to the original command.
 
 Colour (`g`, `G`, `cs`, `CS`) is not reset, so as not to break the practice of colouring a graphic with `\color`.
+Opacity, blend mode and the other values set through an ExtGState dictionary are not reset either.
+They cannot be reset with `\strokeresetset`. The `gs` operator invokes a named dictionary from the resources;
+with LuaTeX and pdfTeX the form that holds the graphic has its own resources, which lack the dictionary, so `gs` has
+no effect. With dvipdfmx, the dictionary may not be found and the PDF may be broken. A warning is issued when the
+argument contains `gs`.
 
 The position, the size and the box dimensions of a graphic do not change. Only the appearance of the lines stroked
 without setting the line width and the like changes.
@@ -208,7 +213,9 @@ In case 1, an implementation that uses a named form makes dvipdfmx warn `Object 
 `guard.tex` is typeset with LuaLaTeX.
 
 - A warning is issued when `q` and `Q` do not balance in the argument of `\strokeresetset` (two warnings for the two
-  unbalanced arguments, none for the three balanced ones).
+  unbalanced arguments).
+- A warning is issued when the argument of `\strokeresetset` contains `gs` (one warning). No warning is issued for
+  the three arguments that are balanced and contain no `gs`.
 - When the wrapping command is called directly while `graphics` is not placing a graphic, its content comes out
   as it is (the widths are the same).
 

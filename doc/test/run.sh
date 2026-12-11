@@ -128,9 +128,9 @@ done
 lualatex -interaction=nonstopmode guard >/dev/null 2>&1 </dev/null || true
 ge=$(grep -c '^!' guard.log || true); gw=$(grep -c 'Package strokereset Warning' guard.log || true)
 g1=$(grep -h 'GUARDWIDTH' guard.log | sed 's/.*: //'); g2=$(grep -h 'PLAINWIDTH' guard.log | sed 's/.*: //')
-echo "guard: エラー${ge}件 警告${gw}件（想定は2件） 幅 $g1 と $g2"
+echo "guard: エラー${ge}件 警告${gw}件（想定は3件） 幅 $g1 と $g2"
 judge "guard：エラーの数" "$ge" 0
-judge "guard：警告の数" "$gw" 2
+judge "guard：警告の数" "$gw" 3
 judge "guard：逃げ道の幅" "$g1" "$g2"
 
 # 対応していないドライバ（dvips）では，警告を1つ出して何もしない（t.texをupLaTeXで組む）．

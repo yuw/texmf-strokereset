@@ -1,5 +1,5 @@
 % guard.tex：\strokeresetsetの引数の検査と，図版を置く途中でないときの逃げ道を確かめる．
-% 警告は，2番めと3番めの\strokeresetsetでだけ出る（合わせて2つ）．
+% 警告は，2番めと3番め（qとQが釣り合わない）と，4番め（gsがある）の\strokeresetsetでだけ出る（合わせて3つ）．
 \documentclass{article}
 \usepackage{graphicx}
 \usepackage{strokereset}
@@ -7,6 +7,7 @@
 \strokeresetset{1 w}
 \strokeresetset{q 1 w}
 \strokeresetset{Q 1 w q}
+\strokeresetset{1 w /GS0 gs}
 \strokeresetset{q 1 w Q 0 J}
 \strokeresetset{1 w 0 J 0 j 10 M [] 0 d}
 % graphicsが図版を置く途中でないところで，包む命令を直接呼ぶ．中身がそのまま出ればよい（2つの幅が同じ）．

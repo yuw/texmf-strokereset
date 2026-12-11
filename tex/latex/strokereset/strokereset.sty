@@ -8,7 +8,7 @@
 % 問題・仕組み・命令・対応するエンジンは，リポジトリのREADME-ja.md（英語はREADME.md）に書いてある．
 %
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{strokereset}[2026/12/11 v20261211.0 Reset PDF graphics state for included graphics]
+\ProvidesPackage{strokereset}[2026/12/11 v20261211.1 Reset PDF graphics state for included graphics]
 
 \newcommand\strokereset@state{1 w 0 J 0 j 10 M [] 0 d}
 \newcommand\strokeresetset[1]{\def\strokereset@state{#1}\strokereset@check{#1}}
@@ -16,10 +16,14 @@
 % 釣り合っていないと，図版の後の内容まで状態が崩れたPDFができるので，警告する．
 % 空白で区切った語を順に見て，qで1つ増やし，Qで1つ減らす．
 % 途中で負になるか，終わりで0でなければ，釣り合っていない．
+% gs演算子（ExtGStateの辞書を呼び出す）があるときも，警告する．
+% LuaTeXとpdfTeXでは，図版を入れるFormが自分のリソースを持ち，そこに辞書が無いので，gsは効かない．
+% dvipdfmxでは，辞書が見つからずに壊れたPDFができることがある．
 \edef\strokereset@q{\detokenize{q}}
 \edef\strokereset@Q{\detokenize{Q}}
+\edef\strokereset@gs{\detokenize{gs}}
 \def\strokereset@check#1{%
-  \def\strokereset@depth{0}\let\strokereset@bad\relax
+  \def\strokereset@depth{0}\let\strokereset@bad\relax \let\strokereset@hasgs\relax
   \edef\strokereset@tmp{\detokenize{#1} \noexpand\@nil\space}%
   \expandafter\strokereset@scan\strokereset@tmp
   \ifnum\strokereset@depth=\z@\else\let\strokereset@bad\@empty\fi
@@ -27,6 +31,11 @@
     \PackageWarning{strokereset}{Unbalanced q/Q in the operators given to\MessageBreak
       \string\strokeresetset.\MessageBreak
       The graphics state after a graphic may be broken}%
+  \fi
+  \ifx\strokereset@hasgs\relax\else
+    \PackageWarning{strokereset}{The operator `gs' in the operators given to\MessageBreak
+      \string\strokeresetset\space is not supported.\MessageBreak
+      It may have no effect or may break the PDF}%
   \fi}
 \def\strokereset@scan#1 {%
   \def\strokereset@word{#1}%
@@ -36,7 +45,9 @@
     \else\ifx\strokereset@word\strokereset@Q
       \edef\strokereset@depth{\the\numexpr\strokereset@depth-1\relax}%
       \ifnum\strokereset@depth<\z@ \let\strokereset@bad\@empty \fi
-    \fi\fi
+    \else\ifx\strokereset@word\strokereset@gs
+      \let\strokereset@hasgs\@empty
+    \fi\fi\fi
     \expandafter\strokereset@scan
   \fi}
 \def\strokereset@nil{\@nil}
