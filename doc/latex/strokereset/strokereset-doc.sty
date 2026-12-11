@@ -1,0 +1,125 @@
+% strokereset-doc.sty：strokeresetの説明書の共通部品（表記の命令，表と図の置き方，実測の値）
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License．全文はリポジトリのLICENSEにある．
+% <https://github.com/yuw/texmf-strokereset>
+%
+% 説明書（マニュアル編，理論編）が読み込む．LuaLaTeXで組む．
+% 見本の図版は実際にstrokeresetで置く．
+% 線の太さの数値は，doc/run.sh docが組上りから測ってstrokereset-doc.datに書き出したものを読む．
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{strokereset-doc}[2026/12/11 v20261211.0 helpers for the strokereset manuals]
+
+\RequirePackage{array}
+\RequirePackage{booktabs}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{amsmath}
+\RequirePackage{amssymb}
+\RequirePackage{fancyvrb}
+% コードの例：\begin{code} ... \end{code}
+\DefineVerbatimEnvironment{code}{Verbatim}
+  {fontsize=\small,frame=leftline,framerule=1pt,rulecolor=\color{black!25},
+   xleftmargin=2\zw,framesep=1\zw}
+\RequirePackage{tikz}
+\RequirePackage{hologo}
+\RequirePackage{jslogo}
+\RequirePackage{strokereset}
+
+%------------------------------------------------------------------ 表記
+\newcommand\pkg[1]{\textsf{#1}}
+\newcommand\opt[1]{\texttt{#1}}
+% 見出しなど\verbが使えない場所で命令名を書く．
+\newcommand\cs[1]{\texttt{\textbackslash #1}}
+% PDFの演算子と演算子列．
+\newcommand\op[1]{\texttt{#1}}
+% 強調：和文はゴシック体．
+\newcommand\kyocho[1]{{\gtfamily\sffamily #1}}
+% メタ変数．山括弧は数式から取る．
+\newcommand\meta[1]{%
+  \ensuremath{\langle}\kern0pt #1\kern0pt \ensuremath{\rangle}}
+% 「\」などの記号で始まる字と和文の間にも和欧文間のアキを入れる．
+\ltjsetparameter{alxspmode={`\\,allow}}
+\ltjsetparameter{alxspmode={`\",allow}}
+\ltjsetparameter{alxspmode={`\>,allow}}
+\ltjsetparameter{alxspmode={`\/,allow}}
+
+%------------------------------------------------------------------ 表と図
+% 表も図もフロートにする（置き場所はhtbp）．
+%   \begin{srtable}{ラベル}{題}   表．題は上．
+%   \begin{srfigure}{ラベル}{題}  図．題は下．
+% 題は，1行に収まるときは中央に置き，収まらないときは行頭をそろえて折り返す．
+\newcommand\sr@caption[2]{%
+  \begingroup\small
+  \setbox\z@\hbox{\kyocho{#1}\enspace #2}%
+  \ifdim\wd\z@>\hsize
+    \leftskip\z@skip
+  \fi
+  \noindent\kyocho{#1}\enspace #2\par
+  \endgroup}
+\newenvironment{srtable}[2]
+  {\begin{table}[htbp]\centering
+   \refstepcounter{table}\label{#1}%
+   \sr@caption{表\thetable}{#2}%
+   \vskip.3\baselineskip}
+  {\end{table}}
+\newenvironment{srfigure}[2]
+  {\begin{figure}[htbp]\centering
+   \def\sr@figtitle{#2}%
+   \refstepcounter{figure}\label{#1}}
+  {\par\vskip.5\baselineskip
+   \sr@caption{図\thefigure}{\sr@figtitle}%
+   \end{figure}}
+% 見本を横に並べる．題は上に置く．
+\newcommand\sr@col[3]{%
+  \begin{minipage}[t]{#1}\centering
+    {\small\kyocho{#2}\strut\par}\nointerlineskip\vskip.3\baselineskip
+    #3\par
+  \end{minipage}}
+\newcommand\srtwo[4]{%
+  \noindent\sr@col{.46\linewidth}{#1}{#2}\hfill\sr@col{.46\linewidth}{#3}{#4}\par}
+
+%------------------------------------------------------------------ 見本
+% 見本の図版の名前．
+\newcommand\srsamplefile{strokereset-doc-sample}
+% \srsample[倍率]：見本の図版を，TikZのnodeの中に置く．
+% PGFは絵の始めに線幅を0.4ptにするので，nodeの中の図版には，その線幅が届く．
+\newcommand\srsample[1][1]{%
+  \tikz[baseline=(n.south)]\node[inner sep=0pt,outer sep=0pt](n)
+    {\includegraphics[scale=#1]{\srsamplefile}};}
+
+%------------------------------------------------------------------ 実測の値
+% strokereset-doc.datは，doc/run.sh docが書き出す．
+%   \srdatadef{キー}{値}  .datの中で値を定義する．
+%   \srdata{キー}         値を書く．なければ「??」と書き，ログに「srdoc: MISMATCH」と書く．
+%   \srexpect{キー}{数}   値が数に合うかを確かめる（何も書かない）．合わなければログに「srdoc: MISMATCH」と書く．
+% キーは「エンジン/onかoff/線の番号」．値は紙の上の線の太さ（bp）．
+\newcommand\srdatadef[2]{\expandafter\gdef\csname srdata@#1\endcsname{#2}}
+\newcommand\srdata[1]{%
+  \@ifundefined{srdata@#1}%
+    {??\directlua{texio.write_nl("log", "srdoc: MISMATCH data #1：値がない")}}%
+    {\csname srdata@#1\endcsname}}
+\newcommand\srexpect[2]{%
+  \directlua{
+    local v = token.get_macro("srdata@#1")
+    local e = tonumber("#2")
+    if not v then
+      texio.write_nl("log", "srdoc: MISMATCH data #1：値がない")
+    elseif math.abs(tonumber(v) - e) > 0.0006 then
+      texio.write_nl("log", "srdoc: MISMATCH #1：測った値 " .. v .. "，想定 #2")
+    end}}
+\InputIfFileExists{strokereset-doc.dat}{}{}
+
+%------------------------------------------------------------------ 定義・命題・証明
+% \begin{stmt}[名前]{種類}：定義，例，補題，命題，注意などの文．
+\newcounter{stmt}
+\newenvironment{stmt}[2][]{%
+  \par\addvspace{.5\baselineskip}\refstepcounter{stmt}%
+  \noindent\kyocho{#2\thestmt}%
+  \if\relax\detokenize{#1}\relax\else （#1）\fi\hspace{1\zw}\ignorespaces}
+  {\par\addvspace{.5\baselineskip}}
+\newenvironment{shoumei}{%
+  \par\noindent\kyocho{証明}\hspace{1\zw}\ignorespaces}
+  {\unskip\nobreak\hfill □\par\addvspace{.5\baselineskip}}
+
+\endinput

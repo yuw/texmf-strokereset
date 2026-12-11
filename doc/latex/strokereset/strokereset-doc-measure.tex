@@ -1,0 +1,24 @@
+% strokereset-doc-measure.tex：見本の図版を置いて線の太さを測るための文書
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License．全文はリポジトリのLICENSEにある．
+% <https://github.com/yuw/texmf-strokereset>
+%
+% doc/run.sh docが，エンジンごとに，strokeresetのありとなしで組む．
+% 組上りの線の太さをmutoolで測り，strokereset-doc.datに書き出す．
+% \DRIVERにgraphicsのドライバを，なしで組むときは\WITHOUTSTROKERESETを，先に定義して読む．
+\documentclass{article}
+\usepackage[\DRIVER]{graphicx}
+\usepackage{strokereset}
+\makeatletter
+\newcommand\setlw{%
+  \ifdefined\pdfextension
+    \ifnum\outputmode>\z@ \pdfextension literal direct{0.3985 w}\else\special{pdf:code 0.3985 w}\fi
+  \else\ifdefined\pdfliteral
+    \ifnum\pdfoutput>\z@ \pdfliteral direct{0.3985 w}\else\special{pdf:code 0.3985 w}\fi
+  \else\special{pdf:code 0.3985 w}\fi\fi}
+\makeatother
+\begin{document}
+\ifdefined\WITHOUTSTROKERESET\strokeresetoff\fi
+\setlw\includegraphics[scale=.5]{strokereset-doc-sample}
+\end{document}

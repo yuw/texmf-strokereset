@@ -1,0 +1,396 @@
+% !TEX program = lualatex
+% strokereset-ja.tex：strokeresetパッケージのマニュアル（使い方，命令，併用，制限，配布物）
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License．全文はリポジトリのLICENSEにある．
+% <https://github.com/yuw/texmf-strokereset>
+%
+% LuaLaTeXで2回組む．
+% 先に見本の図版と実測の値（strokereset-doc.dat）を作っておくこと（doc/run.sh docがまとめて行う）．
+\documentclass[paper=a4,fontsize=10pt]{jlreq}
+\usepackage{strokereset-doc}
+\usepackage{hyperref}
+\hypersetup{hidelinks,pdftitle={strokeresetパッケージ},pdfauthor={木枝祐介}}
+
+\title{\pkg{strokereset}パッケージ\\[.5\baselineskip]
+  \large 図版をPDFの既定の線の状態から描かせる\\[.3\baselineskip]
+  \normalsize マニュアル}
+\author{木枝祐介}
+\date{v20261211.0}
+
+\begin{document}
+\maketitle
+
+\pkg{strokereset}は，\cs{includegraphics}で置く図版を，PDFの既定の線の状態（線幅1\,bpなど）から
+描き始めさせるパッケージである．\hologo{LuaTeX}，\hologo{pdfTeX}，dvipdfmx，\hologo{XeTeX}で使える．
+この文書は使い方を述べる．なぜそれで直るのかの定式化と証明は，
+理論編（\texttt{strokereset-theory-ja.pdf}）にある．
+
+この文書の見本は，実際に\pkg{strokereset}で図版を置いて組んでいる．
+線の太さの数値は，説明書を組むたびに，組上りのPDFから測って出している．
+
+\tableofcontents
+
+%======================================================================
+\section{概要}
+
+\subsection{何が起きるか}
+
+PDFでは，線幅を指定しなければ，線は1\,bpで引かれる．
+そのため，図版を作るソフトウェアは，1\,bpの線の前に線幅の指定（\op{1 w}）を書き出さないことがある．
+
+一方，\hologo{TeX}が図版のPDFを文書に置くとき，図版は「Form XObject」という部品になる．
+Form XObjectは，呼び出した時点のグラフィックス状態を引き継ぐ．
+呼び出す側でそのとき線幅が0.4\,ptになっていれば，図版の中で線幅を指定せずに引いた線は，
+1\,bpでなく0.4\,ptで引かれる．
+図版を単体で開いたときには1\,bpに見える線が，文書に置くと細くなる．
+
+呼び出す側の線幅が0.4\,ptになっている場所は，珍しくない．
+たとえばTikZは，絵の始めに線幅を0.4\,ptにする．
+そのため，TikZの\texttt{node}の中や，\pkg{tcolorbox}の箱の中に置いた図版には，この線幅が届く．
+
+\subsection{読み込むとどうなるか}
+
+\pkg{strokereset}を読み込むと，図版は，線幅などを指定せずに引いた線も，単体で開いたときと同じ太さで描かれる
+（図\ref{fig:overview}）．\cs{includegraphics}には，何も書き足さない．
+
+\begin{srfigure}{fig:overview}{TikZの\texttt{node}の中に置いた見本の図版（1.4倍）．
+  三角形は線幅を指定せずに引いた1\,bpの線，底の横線は線幅を1\,bpと指定して引いた線である}
+\srtwo{読み込まない}{{\strokeresetoff\srsample[1.4]}}
+      {読み込む}{\srsample[1.4]}
+\end{srfigure}
+
+見本の図版は，線を3回引く．三角形は線幅を指定せずに引き，角の印の弧は直前に\op{0.4 w}を，
+底の横線は直前に\op{1 w}を置いて引く．
+読み込まないときは，三角形だけが呼び出し側の線幅で引かれ，同じ1\,bpのはずの横線より細くなる．
+
+この図版を，線幅0.3985\,bp（0.4\,pt）が効いている場所に50\%で置き，紙の上の線の太さを測ると，
+表\ref{tab:overview}のようになる（\hologo{LuaLaTeX}）．
+読み込むと，三角形の線は，横線と同じ太さになる．弧と横線は変わらない．
+\srexpect{lualatex/off/1}{0.199}\srexpect{lualatex/off/2}{0.2}\srexpect{lualatex/off/3}{0.5}%
+\srexpect{lualatex/on/1}{0.5}\srexpect{lualatex/on/2}{0.2}\srexpect{lualatex/on/3}{0.5}%
+
+\begin{srtable}{tab:overview}{見本の図版を50\%で置いたときの紙の上の線の太さ（bp）}
+\begin{tabular}{lccc}\toprule
+  & 三角形（指定なし） & 弧（\op{0.4 w}） & 横線（\op{1 w}）\\\midrule
+  本来の太さ & 0.5 & 0.2 & 0.5\\
+  読み込まない & \srdata{lualatex/off/1} & \srdata{lualatex/off/2} & \srdata{lualatex/off/3}\\
+  読み込む & \srdata{lualatex/on/1} & \srdata{lualatex/on/2} & \srdata{lualatex/on/3}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+\subsection{戻す状態}
+
+\pkg{strokereset}が既定に戻すのは，線の形を決める5つの値である（表\ref{tab:state}）．
+既定値は，PDFの規格（ISO 32000）がグラフィックス状態の初期値として定めるものである．
+括弧の中は，Adobe Illustratorの線パネルでの呼び方である．
+
+\begin{srtable}{tab:state}{既定に戻す5つの値}
+\begin{tabular}{lccp{20\zw}}\toprule
+  規格の名称 & 演算子 & 既定値 & 意味（Illustratorの呼び方）\\\midrule
+  line width & \op{w} & \op{1} & 線の太さ1\,bp（線幅）\\
+  line cap & \op{J} & \op{0} & butt cap．線の端を端点で直角に切り落とす（バット線端）\\
+  line join & \op{j} & \op{0} & miter join．折れ線の角を，外側の縁を延ばして尖らせる（マイター結合）\\
+  miter limit & \op{M} & \op{10} & 角の尖りの長さが線幅の10倍を超えたら，尖らせずに角を落とす
+    （マイター結合の「制限」）\\
+  dash pattern & \op{d} & \op{[] 0} & 実線（破線なし）\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+色，不透明度，文字の状態は戻さない（\ref{sec:scope}節）．
+
+%======================================================================
+\section{動作要件}
+
+\begin{srtable}{tab:req}{動作要件}
+\begin{tabular}{lp{28\zw}}\toprule
+  エンジンとドライバ & \hologo{LuaTeX}（PDF出力），\hologo{pdfTeX}（PDF出力），
+    dvipdfmx（(u)\pLaTeX{}，DVI出力の\hologo{LaTeX}と\hologo{LuaLaTeX}），\hologo{XeTeX}\\
+  \hologo{TeX} Live & 2025，2026で試験している．タグ付きPDFは2026で試験している\\
+  必要なパッケージ & \pkg{graphics}か\pkg{graphicx}．\pkg{strokereset}が読み込むパッケージはない\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+dvipsなど，上に挙げた以外のドライバでは，何もしない．
+このとき，警告を1つ出す（エラーにはしない）．
+(u)\pLaTeX{}でドライバを指定し忘れたときに，効いていないことに気づけるようにするためである．
+
+%======================================================================
+\section{インストール}
+
+リポジトリの最上位が，texmfツリーそのものである．
+\texttt{TEXMFHOME}などに重ねて置くか，追加のツリーとして指定する．
+
+\begin{code}
+# 追加のツリーとして使う（末尾のコンマが要る）
+export TEXMFAUXTREES=/path/to/texmf-strokereset,
+\end{code}
+
+\begin{code}
+# TEXMFHOMEに入れる場合
+cp -R tex doc "$(kpsewhich -var-value=TEXMFHOME)"/
+\end{code}
+
+%======================================================================
+\section{使い方}
+
+プリアンブルで読み込む．\pkg{graphicx}の前でも後でもよい．
+
+\begin{code}
+\usepackage{graphicx}
+\usepackage{strokereset}
+\end{code}
+
+読み込むだけで，以降の\cs{includegraphics}のすべてに効く．
+図版の位置，大きさ，箱の寸法は変わらない．
+変わるのは，図版の中で線幅などを指定せずに引いた線の見え方だけである．
+
+(u)\pLaTeX{}では，\pkg{graphicx}のドライバを指定する．
+指定しないと既定のドライバがdvipsになり，\pkg{strokereset}は警告を出して何もしない．
+
+\begin{code}
+\documentclass[dvipdfmx]{jlreq}
+\usepackage{graphicx}
+\usepackage{strokereset}
+\end{code}
+
+%======================================================================
+\section{命令}\label{sec:commands}
+
+オプションはない．命令は3つである（表\ref{tab:commands}）．
+
+\begin{srtable}{tab:commands}{命令}
+\begin{tabular}{lp{24\zw}}\toprule
+  命令 & 意味\\\midrule
+  \cs{strokeresetoff} & 以降の図版で，\pkg{strokereset}を止める\\
+  \cs{strokereseton} & 以降の図版で，\pkg{strokereset}を働かせる（既定）\\
+  \cs{strokeresetset}\texttt{\{}\meta{PDFの演算子列}\texttt{\}} & 図版の先頭に置く演算子列を変える．
+    既定は\op{1 w 0 J 0 j 10 M [] 0 d}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+\subsection{\cs{strokeresetoff}，\cs{strokereseton}：止めると働かせる}
+
+どちらも\hologo{TeX}のグループに従う．グループの中で使えば，そのグループの中の図版だけに効く．
+
+\begin{code}
+{\strokeresetoff\includegraphics{a.pdf}}   % この図版だけ止める
+\includegraphics{b.pdf}                    % 働く
+\end{code}
+
+呼び出し側の線幅を，わざと図版に引き継がせたいときに使う．
+
+\subsection{\cs{strokeresetset}：置く演算子列を変える}
+
+図版の先頭に置く演算子列を，引数のものに取り替える．これもグループに従う．
+引数は，PDFの内容ストリームにそのまま書かれる．正しいPDFの演算子列を書くこと．
+演算子列の中の\op{q}と\op{Q}が釣り合っていないときは，警告する．
+釣り合っていないと，図版の後に続く内容まで状態が崩れたPDFができるためである．
+ほかの誤りは調べない．
+
+\begin{code}
+% 線幅だけを既定に戻し，線端，角，破線は呼び出し側から引き継がせる
+\strokeresetset{1 w}
+% 線の5つの値に加えて，色も黒に戻す
+\strokeresetset{1 w 0 J 0 j 10 M [] 0 d 0 g 0 G}
+\end{code}
+
+%======================================================================
+\section{戻るものと戻らないもの}\label{sec:scope}
+
+\subsection{戻るもの}
+
+図版の中の線のうち，線幅，line cap，line join，miter limit，dash patternを\kyocho{指定する前}に引いたものが，
+既定の値で描かれるようになる．
+図版の中で値を指定した後に引いた線は，もともと指定のとおりに描かれており，変わらない．
+
+\subsection{戻らないもの}
+
+次のものは，呼び出し側の状態を，これまでどおり引き継ぐ．
+
+\begin{itemize}
+  \item \kyocho{色}（\op{g}，\op{G}，\op{rg}，\op{RG}，\op{k}，\op{K}など）．
+    \cs{color}で囲んで，色の指定のない図版に色を付ける使い方があるので，戻さない．
+  \item \kyocho{不透明度，ブレンドモード，オーバープリント}など，ExtGStateの辞書で設定する値．
+  \item \kyocho{文字の状態}（字間，文字の描画モードなど）．
+  \item \kyocho{座標変換とクリッピング}．図版の位置と大きさを決めるもので，引き継がなければならない．
+\end{itemize}
+
+色などを戻したいときは，\cs{strokeresetset}で演算子列に加える（\ref{sec:commands}節）．
+
+\subsection{線幅0の線}
+
+図版の中で線幅を0と指定した線（\op{0 w}）は，出力装置の引ける最も細い線で描かれる．
+これは図版の中の指定なので，\pkg{strokereset}では変わらない．
+
+%======================================================================
+\section{起きる場所と起きない場所}\label{sec:where}
+
+図版の線が細くなるのは，図版を呼び出す位置で，線幅が1\,bp以外になっているときである．
+次の場所で起きること，起きないことを，実際に組んで確かめてある．
+
+\begin{srtable}{tab:where}{図版を置く場所と，線幅を指定しない線の太さ（等倍で置いたとき）}
+\begin{tabular}{lcc}\toprule
+  図版を置く場所 & 読み込まない & 読み込む\\\midrule
+  本文の中 & 1\,bp & 1\,bp\\
+  \cs{fbox}の中 & 1\,bp & 1\,bp\\
+  罫（\cs{rule}）の直後 & 1\,bp & 1\,bp\\
+  TikZの\texttt{node}の中 & 0.3985\,bp & 1\,bp\\
+  \pkg{tcolorbox}の箱の中 & 0.3985\,bp & 1\,bp\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+\hologo{LaTeX}の罫や\cs{fbox}の枠は，線幅の指定を外へ残さない．
+TikZと，TikZで枠を描く\pkg{tcolorbox}は，絵の中にいるあいだ線幅0.4\,ptを保つので，
+その中に置いた図版に届く．
+表\ref{tab:where}の結果は，\hologo{LuaLaTeX}，\hologo{pdfLaTeX}，\hologo{XeLaTeX}，
+(u)\pLaTeX{}（dvipdfmx）のどれでも同じであった．
+
+%======================================================================
+\section{エンジンによる違い}\label{sec:engine}
+
+どのエンジンでも，することは同じである．
+図版の手前でグラフィックス状態を保存し，既定の状態を置いて図版を描き，その後で状態を元に戻す．
+保存して戻す手段が，エンジンによって違う（表\ref{tab:engine}）．
+\hologo{LuaTeX}と\hologo{pdfTeX}では，図版をもう1つのForm XObjectに入れる．
+Form XObjectの呼び出しは，前後で状態を保存して元に戻す．
+dvipdfmxと\hologo{XeTeX}では，Form XObjectを作らず，状態を保存する\cs{special}と元に戻す\cs{special}で図版を囲む．
+
+\begin{srtable}{tab:engine}{グラフィックス状態を保存して元に戻す手段}
+\begin{tabular}{ll}\toprule
+  エンジンとドライバ & 手段\\\midrule
+  \hologo{LuaTeX}（PDF出力） & \cs{saveboxresource}，\cs{useboxresource}\\
+  \hologo{pdfTeX}（PDF出力） & \cs{pdfxform}，\cs{pdfrefxform}\\
+  dvipdfmx，\hologo{XeTeX} & \cs{special}の\texttt{pdf:btrans}，\texttt{pdf:etrans}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+どの手段を使うかは，\pkg{graphics}のドライバ（\cs{Gin@driver}）で決める．
+dvipdfmxの手段は，ドライバが\texttt{dvipdfmx.def}か\texttt{xetex.def}のときに使う．
+
+見本の図版を50\%で置いて測った紙の上の線の太さは，表\ref{tab:engines}のとおりである．
+どのエンジンでも，読み込むと，三角形の線が0.5\,bpになる．
+\srexpect{pdflatex/on/1}{0.5}\srexpect{xelatex/on/1}{0.5}\srexpect{platex/on/1}{0.5}%
+\srexpect{uplatex/on/1}{0.5}\srexpect{dvilualatex/on/1}{0.5}%
+\srexpect{pdflatex/off/1}{0.199}\srexpect{xelatex/off/1}{0.199}\srexpect{platex/off/1}{0.199}%
+\srexpect{uplatex/off/1}{0.199}\srexpect{dvilualatex/off/1}{0.199}%
+
+\begin{srtable}{tab:engines}{エンジンごとの，三角形の線（線幅の指定なし）の紙の上の太さ（bp）}
+\begin{tabular}{lcc}\toprule
+  エンジン & 読み込まない & 読み込む\\\midrule
+  \hologo{LuaLaTeX} & \srdata{lualatex/off/1} & \srdata{lualatex/on/1}\\
+  \hologo{pdfLaTeX} & \srdata{pdflatex/off/1} & \srdata{pdflatex/on/1}\\
+  \hologo{XeLaTeX} & \srdata{xelatex/off/1} & \srdata{xelatex/on/1}\\
+  \pLaTeX{}＋dvipdfmx & \srdata{platex/off/1} & \srdata{platex/on/1}\\
+  \upLaTeX{}＋dvipdfmx & \srdata{uplatex/off/1} & \srdata{uplatex/on/1}\\
+  \hologo{LuaLaTeX}（DVI出力）＋dvipdfmx & \srdata{dvilualatex/off/1} & \srdata{dvilualatex/on/1}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+dvipdfmxでは，EPSの図版は，Ghostscriptで別のPDFに変換されてから置かれる．
+変換されたPDFは線幅を自分で指定しているので，もともと呼び出し側の線幅を引き継がない．
+
+%======================================================================
+\section{他のパッケージとの併用}\label{sec:compat}
+
+\subsection{TikZ，\pkg{tcolorbox}}
+
+\texttt{node}の中や箱の中に置いた図版に効く（\ref{sec:where}節）．
+TikZが描く線や枠には，影響しない．
+
+\subsection{\pkg{pdfpages}}
+
+\cs{includepdf}で取り込むページも，\cs{includegraphics}を通るので，同じように扱われる．
+併用して，エラーなく組めることを確かめてある．
+
+\subsection{ビットマップ画像}
+
+PNGやJPEGの画像も，同じように扱われる．
+ビットマップ画像は線を引かないので，見え方は変わらない．
+
+\subsection{タグ付きPDF}
+
+\cs{DocumentMetadata}の\texttt{tagging=on}で組むタグ付きPDFでも使える（\hologo{LuaLaTeX}，\hologo{pdfLaTeX}）．
+図版の内容の印（\op{BDC}と\op{EMC}）はページの内容に残り，Form XObjectに入るのは図版そのものだけである．
+構造木の\texttt{Figure}と，その\texttt{BBox}は，\pkg{strokereset}の有無で変わらない．
+アーティファクトとして置いた図版（\texttt{artifact}キー）も同じである．
+
+\subsection{同じ問題を扱うパッケージ}
+
+\pkg{graphicxpdf}（\url{https://github.com/munepi/graphicxpdf}）は，同じ問題を別の方法で扱う．
+PDFの図版の前後を\op{q}と\op{Q}で囲み，そのあいだで状態を既定に戻す．
+戻す範囲は\pkg{strokereset}より広く，色と文字の状態も戻す．
+\pkg{strokereset}は，戻すものを線の5つの値に絞り，色は引き継がせる．
+
+%======================================================================
+\section{制限事項}
+
+\begin{itemize}
+  \item dvipsなど，対応していないドライバでは，警告を出して何もしない．
+  \item \pkg{graphics}の内部の作りが変わり，図版を置く命令（\cs{Gin@setfile}）が想定の形でなくなったときは，
+    ログにInfoを書き，文書の始めに分かっている種類だけを扱う．
+  \item \hologo{LuaTeX}と\hologo{pdfTeX}では，図版を置くたびに，Form XObjectが1つ増える．
+    同じ図版を何度も置いても，図版そのものは1つのままである．
+  \item 色，不透明度，文字の状態は戻さない（\ref{sec:scope}節）．
+  \item 図版の中で指定された値は変えない．線幅0の線（\op{0 w}）も変えない．
+  \item \cs{strokeresetset}の引数は，\op{q}と\op{Q}の釣り合いだけを調べる．
+    ほかの点で正しいPDFの演算子列かどうかは，確かめない．
+\end{itemize}
+
+%======================================================================
+\section{配布物}\label{sec:files}
+
+\texttt{doc/latex/strokereset/}のファイルは，ディレクトリを省いて書く．
+
+\begin{srtable}{tab:files}{配布物}
+\begin{tabular}{ll}\toprule
+  ファイル & 内容\\\midrule
+  \texttt{tex/latex/strokereset/strokereset.sty} & パッケージ\\
+  \texttt{strokereset-ja.pdf} & マニュアル（この文書）\\
+  \texttt{strokereset-theory-ja.pdf} & 理論編\\
+  \texttt{strokereset-doc.sty} & 説明書の共通部品\\
+  \texttt{strokereset-doc-sample.tex} & 見本の図版\\
+  \texttt{strokereset-doc-measure.tex} & 線の太さを測るための文書\\
+  \texttt{strokereset-doc.dat} & 測った値\\
+  \texttt{doc/run.sh} & 試験と説明書を組むスクリプト\\
+  \texttt{doc/test/} & 試験の文書\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+%======================================================================
+\section{テスト}\label{sec:test}
+
+\begin{code}
+cd doc
+./run.sh test   # 試験
+./run.sh doc    # 見本の図版を作り，線の太さを測り，説明書を組む
+./run.sh all    # 両方
+\end{code}
+
+\texttt{run.sh}は，\texttt{TEXMFHOME}をリポジトリの最上位にして組むので，インストールしなくても試せる．
+試験は，次のことを確かめる．
+
+\begin{itemize}
+  \item 線幅を指定しない線が，読み込むと1\,bpに，\cs{strokeresetoff}では呼び出し側の線幅になること（6つの経路）．
+  \item \cs{fbox}の枠の線幅が変わらないこと（図版の中に置いた状態が，外へ漏れないこと）．
+  \item 文字と図版の位置が，\pkg{strokereset}の有無で変わらないこと．
+  \item タグ付きPDFで，ページの内容の印の並びと構造木が，\pkg{strokereset}の有無で変わらないこと．
+    PDF/UA-2の検証（veraPDF）に合格すること．
+  \item 図版を入れた箱の使い回し，切り抜き（\texttt{trim}，\texttt{viewport}），本文の中で足した種類，
+    大文字の拡張子，回転のそれぞれで，効くことと，描画が変わらないこと．dvipdfmxが警告を出さないこと．
+  \item \cs{strokeresetset}の引数で\op{q}と\op{Q}が釣り合っていないときに，警告が出ること．
+  \item 対応していないドライバで，警告が1つ出ること．
+\end{itemize}
+
+試験は，結果を想定と比べる．食い違いが1つでもあれば\texttt{FAIL}と書き，失敗で終わる．
+
+説明書を組むときは，文に書いた値と測った値が食い違うと失敗する．
+
+%======================================================================
+\section{ライセンス}
+
+MIT License．Copyright (c) 2026 Yuwsuke Kieda
+
+全文はリポジトリの\texttt{LICENSE}にある．\url{https://github.com/yuw/texmf-strokereset}
+
+\end{document}

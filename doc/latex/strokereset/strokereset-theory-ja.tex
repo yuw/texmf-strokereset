@@ -1,0 +1,499 @@
+% !TEX program = lualatex
+% strokereset-theory-ja.tex：strokeresetパッケージの定式化（要請，定義，命題，証明）
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License．全文はリポジトリのLICENSEにある．
+% <https://github.com/yuw/texmf-strokereset>
+%
+% LuaLaTeXで2回組む．
+% 先に見本の図版と実測の値（strokereset-doc.dat）を作っておくこと（doc/run.sh docがまとめて行う）．
+\documentclass[paper=a4,fontsize=10pt]{jlreq}
+\usepackage{strokereset-doc}
+\usepackage{hyperref}
+\hypersetup{hidelinks,pdftitle={strokeresetパッケージの定式化},pdfauthor={木枝祐介}}
+
+% 記号．
+\newcommand\Par{\Pi}                         % パラメータの全体
+\newcommand\Lin{L}                           % 線のパラメータ
+\newcommand\sz{\sigma_0}                     % 既定の状態
+\newcommand\set[2]{\mathsf{set}(#1,#2)}      % 値を置く命令
+\newcommand\save{\mathsf{save}}
+\newcommand\rest{\mathsf{restore}}
+\newcommand\strk{\mathsf{stroke}}
+\newcommand\Do[1]{\mathsf{do}(#1)}
+\newcommand\val[3]{v_{#1}(#2;#3)}            % k番めの線の状態：\val{k}{F}{\sigma}
+\newcommand\fin[2]{\mathrm{end}(#1;#2)}      % 実行した後の状態
+
+\title{\pkg{strokereset}パッケージの定式化\\[.5\baselineskip]
+  \large 要請，定義，命題，証明\\[.3\baselineskip]
+  \normalsize 理論編}
+\author{木枝祐介}
+\date{v20261211.0}
+
+\begin{document}
+\maketitle
+
+\pkg{strokereset}パッケージは，文書に置いた図版の線が，図版を単体で開いたときと違う太さで描かれるのを防ぐ．
+この文書では，その仕組みを定式化する．
+まず，求めることを言葉で立てる（\ref{sec:req}節）．
+次に，PDFのグラフィックス状態と図版を記号で表し（\ref{sec:def}節），
+図版の線が呼び出し側の状態を引き継ぐ条件を述べる（\ref{sec:inherit}節）．
+続いて，図版の先頭に既定の状態を置くと引き継がなくなること（\ref{sec:reset}節），
+図版をForm XObjectに入れると置いた状態が外へ漏れないこと（\ref{sec:form}節）を証明する．
+紙の上の線の太さ（\ref{sec:width}節），箱の寸法とタグ付きPDFの印（\ref{sec:tex}節）を述べた後，
+要請のそれぞれについて，言えることと言えないことをまとめる（\ref{sec:summary}節）．
+最後に，モデルの予測を，組上りの実測と照らし合わせる（\ref{sec:check}節）．
+
+使い方はマニュアル（\texttt{strokereset-ja.pdf}）にある．
+記号がPDFの規格のどの概念にあたるかは，\ref{sec:pdf}節にまとめる．
+例の数値は，この文書を組むたびに，組上りのPDFから測って出している．
+
+\tableofcontents
+
+%======================================================================
+\section{要請}\label{sec:req}
+
+文書に置く図版について，求めることを挙げる．
+\begin{enumerate}
+  \item[(R1)\hspace{.5\zw}] \kyocho{独立}．図版の中の線の太さ，線端，角，破線が，図版を呼び出す位置の状態によらない．
+    図版を単体で開いたときと同じ値で描く．
+  \item[(R2)\hspace{.5\zw}] \kyocho{不漏}．図版のために置いた状態が，図版の後に続く文書の内容に及ばない．
+  \item[(R3)\hspace{.5\zw}] \kyocho{不動}．図版の位置，大きさ，箱の寸法と，その前後の文字の位置を変えない．
+  \item[(R4)\hspace{.5\zw}] \kyocho{色の継承}．線の5つの値のほかの状態（色など）は，これまでどおり呼び出し側から引き継ぐ．
+  \item[(R5)\hspace{.5\zw}] \kyocho{構造}．タグ付きPDFで，図版の内容の印と構造木を変えない．
+\end{enumerate}
+
+(R1)が目的である．(R2)から(R5)は，(R1)を満たすために図版の扱いを変えても，変えてはならないものである．
+
+%======================================================================
+\section{記号と定義}\label{sec:def}
+
+\begin{stmt}[状態]{定義}\label{def:state}
+グラフィックス状態のパラメータの全体を$\Par$とする．
+\kyocho{線のパラメータ}を
+\[
+  \Lin=\{\,w,\ J,\ j,\ M,\ d\,\}\subset\Par
+\]
+とする．順に，line width，line cap，line join，miter limit，dash patternである．
+\kyocho{状態}は，各パラメータ$p\in\Par$に値$\sigma(p)$を与える写像$\sigma$である．
+\kyocho{既定の状態}$\sz$は，PDFの規格が初期値として定める状態で，線のパラメータについては
+\[
+  \sz(w)=1,\quad \sz(J)=0,\quad \sz(j)=0,\quad \sz(M)=10,\quad \sz(d)=([\,],0)
+\]
+である．
+\end{stmt}
+
+\begin{stmt}[命令と図版]{定義}\label{def:prog}
+\kyocho{命令}は，次の5種類である．
+\begin{itemize}
+  \item $\set{p}{v}$：パラメータ$p$の値を$v$にする（$p\in\Par$）．
+  \item $\save$：いまの状態をスタックに積む．
+  \item $\rest$：スタックの一番上の状態を取り出し，いまの状態にする．
+  \item $\strk$：いまの状態で線を引く．
+  \item $\Do{G}$：図版$G$を呼び出す（定義\ref{def:do}）．
+\end{itemize}
+\kyocho{図版}は，命令の有限列$F$で，$\save$と$\rest$が釣り合っているものである
+（どの$\rest$にも対応する$\save$が前にあり，列の終わりでスタックの深さが始めと同じになる）．
+\end{stmt}
+
+状態を変えず，線も引かない命令（パスを作る命令など）は，以下の議論に関わらないので省く．
+塗りつぶしは線のパラメータを使わないので，これも省く．
+
+\begin{stmt}[実行]{定義}\label{def:exec}
+図版$F$を，状態$\sigma$から，命令の順に実行する．
+実行の途中の様子は，いまの状態$\tau$と，状態のスタックで表す．
+$F$の中の$k$番めの$\strk$を実行するときのいまの状態を，\kyocho{$k$番めの線の状態}といい，
+$\val{k}{F}{\sigma}$と書く．
+$F$を終わりまで実行した後のいまの状態を$\fin{F}{\sigma}$と書く．
+\end{stmt}
+
+\begin{stmt}[呼び出し]{定義}\label{def:do}
+$\Do{G}$の実行は，$\save$，$G$の実行，$\rest$を，この順に行うことである．
+$G$の中の$\strk$は，$\Do{G}$を含む図版の$\strk$として，実行の順に数える．
+\end{stmt}
+
+定義\ref{def:do}は，PDFのForm XObjectの呼び出し（\op{Do}）の決まりを写したものである．
+呼び出しは，座標変換とクリッピングも変えるが，それらは$\rest$で元に戻る状態の一部として扱う．
+
+\begin{stmt}[単体と文書]{定義}\label{def:alone}
+図版$F$を\kyocho{単体で開く}とは，$F$を既定の状態$\sz$から実行することである．
+図版$F$を\kyocho{文書に置く}とは，文書の内容の中で，ある状態$\sigma$のときに$\Do{F}$を実行することである．
+この$\sigma$を，\kyocho{呼び出し側の状態}という．
+\end{stmt}
+
+PDFのページの内容は，既定の状態から実行される．図版のPDFを単体で開くと，図版は既定の状態から描かれる．
+
+%======================================================================
+\section{引き継ぐ線と引き継がない線}\label{sec:inherit}
+
+\begin{stmt}[定数か継承か]{命題}\label{prop:dichotomy}
+図版$F$，線の番号$k$，パラメータ$p\in\Par$を取る．次のどちらか一方が成り立つ．
+\begin{enumerate}
+  \item[(a)\hspace{.5\zw}] $F$だけで決まる値$c$があって，すべての状態$\sigma$について$\val{k}{F}{\sigma}(p)=c$である．
+  \item[(b)\hspace{.5\zw}] すべての状態$\sigma$について$\val{k}{F}{\sigma}(p)=\sigma(p)$である．
+\end{enumerate}
+どちらになるかは，$\sigma$によらず，$F$，$k$，$p$で決まる．
+\end{stmt}
+\begin{shoumei}
+パラメータ$p$を1つ固定する．
+実行のどの時点でも，いまの状態の$p$の値と，スタックに積まれた各状態の$p$の値が，
+それぞれ「$F$だけで決まる定数」か「始めの状態の値$\sigma(p)$」のどちらかであり，
+どちらであるかは$\sigma$によらないことを，実行した命令の数についての帰納法で示す．
+
+始めは，いまの状態の$p$の値は$\sigma(p)$で，スタックは空である．
+$\set{p}{v}$は，いまの状態の$p$の値を定数$v$にする．
+$\set{p'}{v}$（$p'\ne p$）と$\strk$は，$p$の値を変えない．
+$\save$は，いまの状態の値をスタックに積み，$\rest$は，スタックの一番上の値をいまの状態に戻す．
+どちらも，値の種類（定数か$\sigma(p)$か）を保つ．
+$\Do{G}$は，$\save$，$G$の命令，$\rest$の並びなので，同じである．
+どの命令を実行するかは$\sigma$によらないので，値の種類も$\sigma$によらない．
+
+$k$番めの$\strk$を実行する時点に当てはめると，(a)か(b)のどちらかになる．
+\end{shoumei}
+
+\begin{stmt}[閉じた線と開いた線]{定義}\label{def:open}
+命題\ref{prop:dichotomy}の(a)のとき，$k$番めの線は$p$について\kyocho{閉じている}という．
+(b)のとき，$p$について\kyocho{開いている}という．
+\end{stmt}
+
+入れ子の$\save$と$\rest$が無い図版では，$k$番めの線が$p$について開いているのは，
+その線より前に$\set{p}{\cdot}$が1つも無いときである．
+
+\begin{stmt}[見え方が変わる条件]{系}\label{cor:differ}
+図版$F$を，呼び出し側の状態$\sigma$の文書に置く．
+$k$番めの線の$p$の値が，単体で開いたときと違うのは，
+その線が$p$について開いていて，かつ$\sigma(p)\ne\sz(p)$のとき，そのときに限る．
+\end{stmt}
+\begin{shoumei}
+文書に置いたときの値は，定義\ref{def:do}から$\val{k}{F}{\sigma}(p)$である（$\save$は状態を変えない）．
+単体で開いたときの値は$\val{k}{F}{\sz}(p)$である．
+閉じていれば，どちらも同じ定数である．
+開いていれば，前者は$\sigma(p)$，後者は$\sz(p)$である．
+\end{shoumei}
+
+\begin{stmt}[見本の図版]{例}\label{ex:sample}
+この文書の見本の図版（\texttt{strokereset-doc-sample.pdf}）は，
+\[
+  F=\bigl(\strk,\ \set{w}{0.4},\ \strk,\ \set{w}{1},\ \strk\bigr)
+\]
+である．順に，三角形，角の印の弧，底の横線を引く．
+1番めの線は$w$について開いており，2番めと3番めの線は閉じている．
+3番めの線の値は$1$で，既定の値と同じだが，$\set{w}{1}$があるので閉じている．
+
+線幅が既定の$1$のあいだは$\set{w}{1}$を書き出さず，
+ほかの値にした後で$1$に戻すときにだけ書き出すソフトウェアがある．
+そのソフトウェアが作る図版では，同じ1\,bpの線でも，始めのほうの線は開いており，後のほうの線は閉じている．
+文書に置くと，始めのほうの線だけが細くなる．
+\end{stmt}
+
+%======================================================================
+\section{先頭に既定の状態を置く}\label{sec:reset}
+
+\begin{stmt}[戻し列]{定義}\label{def:reset}
+\kyocho{戻し列}を
+\[
+  R=\bigl(\set{w}{1},\ \set{J}{0},\ \set{j}{0},\ \set{M}{10},\ \set{d}{([\,],0)}\bigr)
+\]
+とする．PDFの演算子列では\op{1 w 0 J 0 j 10 M [] 0 d}である．
+図版$F$の前に$R$をつないだ図版を$R\cdot F$と書く．
+\end{stmt}
+
+\begin{stmt}[独立]{命題}\label{prop:indep}
+図版$F$，線の番号$k$，線のパラメータ$p\in\Lin$を取る．
+すべての状態$\sigma$について
+\[
+  \val{k}{R\cdot F}{\sigma}(p)=\val{k}{F}{\sz}(p)
+\]
+である．すなわち，$R\cdot F$の線の，線のパラメータの値は，呼び出し側の状態によらず，
+$F$を単体で開いたときの値に等しい．
+\end{stmt}
+\begin{shoumei}
+$R$は$\strk$を含まないので，$R\cdot F$の$k$番めの線は，$F$の$k$番めの線である．
+$R$を実行した後の状態を$\sigma'$とすると，$\val{k}{R\cdot F}{\sigma}=\val{k}{F}{\sigma'}$である．
+$R$は$\Lin$のすべてのパラメータに既定の値を置くので，$p\in\Lin$について$\sigma'(p)=\sz(p)$である．
+
+命題\ref{prop:dichotomy}から，$k$番めの線が$p$について閉じていれば，
+$\val{k}{F}{\sigma'}(p)$と$\val{k}{F}{\sz}(p)$は同じ定数である．
+開いていれば，$\val{k}{F}{\sigma'}(p)=\sigma'(p)=\sz(p)=\val{k}{F}{\sz}(p)$である．
+\end{shoumei}
+
+\begin{stmt}[色の継承]{命題}\label{prop:color}
+図版$F$，線の番号$k$，線のパラメータでないパラメータ$p\in\Par\setminus\Lin$を取る．
+すべての状態$\sigma$について
+\[
+  \val{k}{R\cdot F}{\sigma}(p)=\val{k}{F}{\sigma}(p)
+\]
+である．すなわち，$R$を置いても，色などの引き継ぎ方は変わらない．
+\end{stmt}
+\begin{shoumei}
+$R$を実行した後の状態$\sigma'$は，$p\notin\Lin$について$\sigma'(p)=\sigma(p)$である．
+命題\ref{prop:dichotomy}から，$\val{k}{F}{\sigma'}(p)$は，定数か$\sigma'(p)=\sigma(p)$であり，
+$\val{k}{F}{\sigma}(p)$に等しい．
+\end{shoumei}
+
+\begin{stmt}[重ねて置いても同じ]{系}\label{cor:idem}
+$R\cdot R\cdot F$の線の状態は，$R\cdot F$の線の状態と同じである．
+\end{stmt}
+\begin{shoumei}
+$R$を1回実行した後の状態と，2回実行した後の状態は同じである．
+\end{shoumei}
+
+系\ref{cor:idem}から，図版が二重に包まれても，結果は変わらない．
+同じ値を置くほかの仕組みと併用しても，線のパラメータについての結果は変わらない．
+
+\begin{stmt}[置く列を変えたとき]{注意}\label{rem:set}
+\cs{strokeresetset}は，$R$を別の列$R'$に取り替える．
+$R'$が値を置くパラメータの集合を$\Lin'$，置く値を$\sz'$とすると，
+命題\ref{prop:indep}は$p\in\Lin'$と$\sz'$について，命題\ref{prop:color}は$p\notin\Lin'$について，
+同じ証明で成り立つ．
+たとえば，$R'$に色の指定を加えれば，色も呼び出し側によらなくなる．
+$R'$を$\set{w}{1}$だけにすれば，線幅だけが呼び出し側によらなくなる．
+\end{stmt}
+
+%======================================================================
+\section{Form XObjectに入れる}\label{sec:form}
+
+$R$を図版の前に置くだけでは，$R$の置いた値が，図版の後に続く文書の内容に及ぶ．
+\pkg{strokereset}は，$R$と図版の呼び出しを，もう1つの図版に入れて呼び出す．
+
+\begin{stmt}[包んだ図版]{定義}\label{def:wrap}
+図版$F$を\kyocho{包んだ図版}を
+\[
+  W(F)=R\cdot\bigl(\Do{F}\bigr)
+\]
+とする．文書には，$\Do{F}$の代わりに$\Do{W(F)}$を置く．
+\end{stmt}
+
+\begin{stmt}[不漏]{命題}\label{prop:noleak}
+どの図版$G$についても，どの状態$\sigma$から実行しても，$\Do{G}$を実行した後の状態は$\sigma$である．
+スタックも，実行の前と同じである．
+\end{stmt}
+\begin{shoumei}
+$\Do{G}$は，$\save$，$G$，$\rest$の並びである．
+$\save$が$\sigma$を積み，$G$は$\save$と$\rest$が釣り合っているので，$G$の後のスタックの一番上は，積んだ$\sigma$である．
+$\rest$がそれを取り出して，いまの状態にする．
+\end{shoumei}
+
+\begin{stmt}[包んだ図版の線]{命題}\label{prop:wrap}
+図版$F$を，呼び出し側の状態$\sigma$の文書に，$\Do{W(F)}$として置く．
+\begin{enumerate}
+  \item[(i)\hspace{.5\zw}] $k$番めの線の，線のパラメータ$p\in\Lin$の値は，$\val{k}{F}{\sz}(p)$である．
+    すなわち，$F$を単体で開いたときの値である．
+  \item[(ii)\hspace{.5\zw}] $k$番めの線の，線のパラメータでないパラメータ$p\notin\Lin$の値は，
+    $\Do{F}$として置いたときの値と同じである．
+  \item[(iii)\hspace{.5\zw}] $\Do{W(F)}$を実行した後の状態は，$\sigma$である．
+\end{enumerate}
+\end{stmt}
+\begin{shoumei}
+$\Do{W(F)}$は，$\save$，$R$，$\save$，$F$，$\rest$，$\rest$の並びである．
+$\save$は状態を変えないので，$F$の線の状態は，$R\cdot F$を$\sigma$から実行したときの線の状態と同じである．
+(i)は命題\ref{prop:indep}，(ii)は命題\ref{prop:color}である．
+(iii)は命題\ref{prop:noleak}である．
+\end{shoumei}
+
+\begin{stmt}[囲む方法との違い]{注意}\label{rem:qQ}
+同じ並び$\save$，$R$，$\Do{F}$，$\rest$を，Form XObjectを作らずに，
+ページの内容に\op{q}と\op{Q}で直接書く方法もある．状態についての結論は，命題\ref{prop:wrap}と同じである．
+違いは\hologo{TeX}の側にある．
+\hologo{pdfTeX}と\hologo{LuaTeX}は，原点を座標変換の積み重ねで動かし，その位置を覚えている．
+\op{Q}は座標変換も元に戻すので，\op{q}と\op{Q}を別の位置に書くと，覚えている原点とずれる．
+この方法を使うには，\op{q}と\op{Q}を同じ位置に書く工夫が要る．
+Form XObjectに入れる方法は，呼び出しが1か所なので，この問題が起きない．
+\pkg{strokereset}は，\hologo{pdfTeX}と\hologo{LuaTeX}では，Form XObjectに入れる．
+
+dvipdfmxは，位置を自分で管理しており，\op{q}と\op{Q}を出す\cs{special}
+（\texttt{pdf:btrans}，\texttt{pdf:etrans}）を別の位置に書いても，後ろの内容の位置は変わらない．
+一方，dvipdfmxのForm XObjectは名前を付けて定義するので，図版を入れた箱が使い回されると，
+同じ名前の定義が何度も出る．
+そこで\pkg{strokereset}は，dvipdfmxと\hologo{XeTeX}では，囲む方法を使う．
+このときの命令の並びは$\save$，$R$，$\Do{F}$，$\rest$で，$\Do{W(F)}$の外側の呼び出しを開いたものと同じである．
+命題\ref{prop:wrap}は，そのまま成り立つ．
+\end{stmt}
+
+%======================================================================
+\section{紙の上の線の太さ}\label{sec:width}
+
+線幅$w$は，線を引くときの座標系での長さである．図版を拡大や縮小して置くと，紙の上の太さは変わる．
+
+\begin{stmt}[紙の上の太さ]{命題}\label{prop:width}
+図版を，縦横同じ倍率$s$で置く（回転してもよい）．
+図版の中の線幅$w$の線は，紙の上で太さ$s\,w$になる．
+\end{stmt}
+\begin{shoumei}
+線は，線を引くときの座標変換で，パスの両側に$w/2$ずつ広げた領域として描かれる．
+倍率$s$の拡大と回転を合わせた変換は，どの方向の長さも$s$倍にするので，領域の幅は$s\,w$になる．
+\end{shoumei}
+
+縦と横で倍率が違うと，紙の上の太さは線の向きによって変わる．この場合も，図版の中の線幅が何であるかは，
+命題\ref{prop:wrap}のとおりである．
+
+\begin{stmt}[見本の図版の太さ]{例}\label{ex:width}
+例\ref{ex:sample}の図版を，線幅$\sigma(w)=0.3985$（0.4\,pt）の場所に，倍率$s=0.5$で置く．
+系\ref{cor:differ}，命題\ref{prop:wrap}，命題\ref{prop:width}から，紙の上の太さ（bp）は次のようになる．
+
+\begin{center}
+\begin{tabular}{lccc}\toprule
+  & 三角形 & 弧 & 横線\\\midrule
+  単体で開いたときの線幅 & $1$ & $0.4$ & $1$\\
+  $\Do{F}$として置く & $0.5\times0.3985=0.199$ & $0.5\times0.4=0.2$ & $0.5\times1=0.5$\\
+  $\Do{W(F)}$として置く & $0.5\times1=0.5$ & $0.5\times0.4=0.2$ & $0.5\times1=0.5$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+$\Do{F}$として置くと，同じ線幅1の三角形と横線が，違う太さになる．
+三角形は，線幅0.4の弧よりも細くなる．
+\end{stmt}
+
+%======================================================================
+\section{\protect\hologo{TeX}の側で保つもの}\label{sec:tex}
+
+\ref{sec:form}節までは，PDFの状態についての議論である．
+(R3)と(R5)は，\hologo{TeX}が図版をどう置くかについての要請である．
+
+\subsection{箱の寸法}
+
+\pkg{graphics}は，図版の種類ごとの命令（\cs{Ginclude@pdf}など）を呼んで箱を作り，
+その箱の幅と高さを，求める大きさ（\cs{Gin@req@width}，\cs{Gin@req@height}）にして出力する．
+\pkg{strokereset}は，図版を置くときに，その図版の種類の命令を，次のものに取り替える．
+
+\begin{enumerate}
+  \item 戻し列$R$と，もとの命令の出力を，1つの箱に入れる．
+  \item 箱の幅と高さを，求める大きさにする．深さは0にする．
+  \item 箱をForm XObjectにする（dvipdfmxと\hologo{XeTeX}では，この手順は無い）．
+  \item そのForm XObjectを呼び出す箱を出力する．この箱の寸法は，2の箱と同じである
+    （dvipdfmxと\hologo{XeTeX}では，2の箱を，状態を保存する\cs{special}と元に戻す\cs{special}で囲んで出力する）．
+\end{enumerate}
+
+\begin{stmt}[不動]{命題}\label{prop:box}
+取り替えた命令の出力する箱は，\pkg{graphics}が最後に与える寸法と同じ寸法を持つ．
+図版は，箱の基準点に対して，取り替える前と同じ位置に描かれる．
+\end{stmt}
+\begin{shoumei}
+4の箱の寸法は，2で与えた求める大きさである．\pkg{graphics}は，その箱にもう一度同じ寸法を与える．
+Form XObjectの原点は，箱の基準点である．
+もとの命令の出力は，1の箱の基準点から始まるので，呼び出したときも，箱の基準点から同じ位置に描かれる．
+囲む方法では，2の箱をそのまま出力するので，位置は変わらない．
+\end{shoumei}
+
+2で求める大きさを与えるのは，Form XObjectの範囲（\texttt{BBox}）を図版の範囲にするためである．
+範囲が図版より小さいと，図版が切り取られる．
+
+\subsection{タグ付きPDFの印}
+
+タグ付きPDFでは，ページの内容の中で，図版の呼び出しが内容の印（\op{BDC}と\op{EMC}）で囲まれる．
+構造木の\texttt{Figure}は，この印の番号を通して，ページの内容の一部を指す．
+印は，\pkg{graphics}の\cs{Gin@setfile}の中で，種類ごとの命令の呼び出しの前後に置かれる．
+
+\begin{stmt}[構造]{命題}\label{prop:tag}
+種類ごとの命令を取り替えても，ページの内容の中の印の並びは変わらない．
+変わるのは，印に囲まれた呼び出しの相手が，図版$F$から包んだ図版$W(F)$になることだけである．
+\end{stmt}
+\begin{shoumei}
+印を置くのは\cs{Gin@setfile}で，取り替えるのは，その中から呼ばれる種類ごとの命令である．
+取り替えた命令は，印を置かず，Form XObjectの呼び出しを1つ出力する
+（タグ付きPDFを組めるのは，Form XObjectに入れる方法を使う\hologo{LuaTeX}と\hologo{pdfTeX}である）．
+\end{shoumei}
+
+\cs{Gin@setfile}を呼ぶ側の\cs{Ginclude@graphics}ごとForm XObjectに入れると，
+印もForm XObjectの中に入る．このとき，ページの内容には図版を囲む印が無くなり，
+構造木の\texttt{Figure}は，ページの内容を指さなくなる．
+種類ごとの命令を取り替えるのは，これを避けるためである．
+
+%======================================================================
+\section{要請ごとに言えること}\label{sec:summary}
+
+\begin{srtable}{tab:summary}{要請と，それを支える命題}
+\begin{tabular}{llp{22\zw}}\toprule
+  要請 & 命題 & 言えること\\\midrule
+  (R1) 独立 & 命題\ref{prop:wrap}(i) & 線のパラメータは，図版を単体で開いたときの値になる\\
+  (R2) 不漏 & 命題\ref{prop:wrap}(iii) & 図版の後の状態は，図版の前と同じである\\
+  (R3) 不動 & 命題\ref{prop:box} & 箱の寸法と，図版の位置は変わらない\\
+  (R4) 色の継承 & 命題\ref{prop:wrap}(ii) & 線のパラメータのほかは，これまでと同じ値になる\\
+  (R5) 構造 & 命題\ref{prop:tag} & ページの内容の印の並びは変わらない\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+言えないことも挙げる．
+
+\begin{itemize}
+  \item (R1)は，線のパラメータ$\Lin$についてだけ言える．
+    色，不透明度，文字の状態について開いている線は，(R4)のとおり，呼び出し側の値で描かれる．
+    これらも独立にするには，戻し列を取り替える（注意\ref{rem:set}）．
+  \item 図版の中で置かれた値は変えない．
+    図版が線幅を0と指定した線は，単体で開いたときと同じく，出力装置の最も細い線で描かれる．
+  \item 命題\ref{prop:width}は，縦横同じ倍率のときの太さである．
+  \item この文書のモデルは，$\set{p}{v}$が1つのパラメータだけを変えるとしている．
+    PDFには，辞書でいくつものパラメータをまとめて置く演算子（\op{gs}）がある．
+    図版の中の\op{gs}は，その辞書の含むパラメータごとの$\set{p}{v}$の並びとして読めば，同じ議論になる．
+  \item 命題\ref{prop:tag}は，\pkg{graphics}の\cs{Gin@setfile}が印を置く位置についての事実によっている．
+    印を置く位置が変われば，成り立つとは限らない．実際の組上りで確かめる（\ref{sec:check}節）．
+\end{itemize}
+
+%======================================================================
+\section{PDFの概念との対応}\label{sec:pdf}
+
+この文書の記号がPDFの規格のどの概念にあたるかを，表\ref{tab:pdf}にまとめる．
+節の番号は，ISO 32000-1のものである．
+
+\begin{srtable}{tab:pdf}{記号と，PDFの規格（ISO 32000-1）の概念}
+\begin{tabular}{lp{18\zw}l}\toprule
+  記号 & PDFの概念 & 規格の節\\\midrule
+  状態$\sigma$，既定の状態$\sz$ & グラフィックス状態と，その初期値 & 8.4.1\\
+  $w$，$J$，$j$，$M$，$d$ & line width，line cap，line join，miter limit，dash pattern & 8.4.3\\
+  $\set{p}{v}$ & \op{w}，\op{J}，\op{j}，\op{M}，\op{d}などの演算子 & 8.4.4\\
+  $\save$，$\rest$ & \op{q}，\op{Q}（グラフィックス状態のスタック） & 8.4.2\\
+  $\strk$ & \op{S}，\op{s}，\op{B}，\op{b}など，線を引く演算子 & 8.5.3\\
+  図版$F$，$\Do{F}$ & Form XObjectと，その呼び出し\op{Do} & 8.10\\
+  内容の印 & marked content（\op{BDC}，\op{EMC}） & 14.6\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+%======================================================================
+\section{モデルと実装の照らし合わせ}\label{sec:check}
+
+例\ref{ex:width}の予測を，組上りの実測と比べる．
+見本の図版を，線幅0.3985\,bpの場所に50\%で置く文書（\texttt{strokereset-doc-measure.tex}）を，
+6つの経路で，\pkg{strokereset}を止めた場合（$\Do{F}$）と働かせた場合（$\Do{W(F)}$）に組む．
+組上りのPDFの線を\texttt{mutool trace}で読み，線幅に倍率を掛けて，紙の上の太さを求める．
+
+\srexpect{lualatex/off/1}{0.199}\srexpect{lualatex/off/2}{0.2}\srexpect{lualatex/off/3}{0.5}%
+\srexpect{lualatex/on/1}{0.5}\srexpect{lualatex/on/2}{0.2}\srexpect{lualatex/on/3}{0.5}%
+\srexpect{pdflatex/off/1}{0.199}\srexpect{pdflatex/off/2}{0.2}\srexpect{pdflatex/off/3}{0.5}%
+\srexpect{pdflatex/on/1}{0.5}\srexpect{pdflatex/on/2}{0.2}\srexpect{pdflatex/on/3}{0.5}%
+\srexpect{xelatex/off/1}{0.199}\srexpect{xelatex/off/2}{0.2}\srexpect{xelatex/off/3}{0.5}%
+\srexpect{xelatex/on/1}{0.5}\srexpect{xelatex/on/2}{0.2}\srexpect{xelatex/on/3}{0.5}%
+\srexpect{platex/off/1}{0.199}\srexpect{platex/off/2}{0.2}\srexpect{platex/off/3}{0.5}%
+\srexpect{platex/on/1}{0.5}\srexpect{platex/on/2}{0.2}\srexpect{platex/on/3}{0.5}%
+\srexpect{uplatex/off/1}{0.199}\srexpect{uplatex/off/2}{0.2}\srexpect{uplatex/off/3}{0.5}%
+\srexpect{uplatex/on/1}{0.5}\srexpect{uplatex/on/2}{0.2}\srexpect{uplatex/on/3}{0.5}%
+\srexpect{dvilualatex/off/1}{0.199}\srexpect{dvilualatex/off/2}{0.2}\srexpect{dvilualatex/off/3}{0.5}%
+\srexpect{dvilualatex/on/1}{0.5}\srexpect{dvilualatex/on/2}{0.2}\srexpect{dvilualatex/on/3}{0.5}%
+\newcommand\srrow[2]{#1 & \srdata{#2/off/1} & \srdata{#2/off/2} & \srdata{#2/off/3}
+  & \srdata{#2/on/1} & \srdata{#2/on/2} & \srdata{#2/on/3}\\}
+\begin{srtable}{tab:check}{紙の上の線の太さ（bp）の予測と実測}
+\begin{tabular}{lcccccc}\toprule
+  & \multicolumn{3}{c}{$\Do{F}$（止める）} & \multicolumn{3}{c}{$\Do{W(F)}$（働かせる）}\\
+  \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+  & 三角形 & 弧 & 横線 & 三角形 & 弧 & 横線\\\midrule
+  予測（例\ref{ex:width}） & 0.199 & 0.2 & 0.5 & 0.5 & 0.2 & 0.5\\\midrule
+  \srrow{\hologo{LuaLaTeX}}{lualatex}
+  \srrow{\hologo{pdfLaTeX}}{pdflatex}
+  \srrow{\hologo{XeLaTeX}}{xelatex}
+  \srrow{\pLaTeX{}＋dvipdfmx}{platex}
+  \srrow{\upLaTeX{}＋dvipdfmx}{uplatex}
+  \srrow{\hologo{LuaLaTeX}（DVI）＋dvipdfmx}{dvilualatex}\bottomrule
+\end{tabular}
+\end{srtable}
+
+この文書を組むとき，表\ref{tab:check}の実測の値のそれぞれを，予測と比べている．
+食い違いがあれば，\texttt{doc/run.sh doc}は失敗する．
+
+(R2)，(R3)，(R5)は，試験（\texttt{doc/run.sh test}）で確かめている．
+\begin{itemize}
+  \item (R2)：図版を囲む\cs{fbox}の枠の線幅が，\pkg{strokereset}の有無で変わらない．
+  \item (R3)：文字と図版の位置が，\pkg{strokereset}の有無で，0.001\,bpの単位まで同じである．
+  \item (R5)：タグ付きPDFで，ページの内容の印の並びと，構造木が，\pkg{strokereset}の有無で同じである．
+\end{itemize}
+
+\end{document}

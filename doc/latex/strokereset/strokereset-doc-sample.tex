@@ -1,0 +1,19 @@
+% strokereset-doc-sample.tex：説明書と実測に使う見本の図版（plain pdfTeXで組む）
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License．全文はリポジトリのLICENSEにある．
+% <https://github.com/yuw/texmf-strokereset>
+%
+% 線を3回引く．
+%   1. 三角形：線幅を指定しない（PDFの既定の1bpを当てにしている）．
+%   2. 角の印の弧：直前に「0.4 w」を置く．
+%   3. 底の横線：直前に「1 w」を置く．
+% 1は呼び出し側の線幅を引き継ぎ，2と3は引き継がない．
+\pdfoutput=1 \nopagenumbers \pdfcompresslevel=0
+\pdfpagewidth=120bp \pdfpageheight=80bp
+\hoffset=-1in \voffset=-1in \parindent=0pt \topskip=0pt
+\vbox to 80bp{\vss\hbox to 120bp{\pdfliteral{
+10 15 m 60 70 l 110 15 l h S
+0.4 w 22 15 m 22 21.5 17.5 24 14.5 20 c S
+1 w 10 8 m 110 8 l S}\hss}}
+\bye
