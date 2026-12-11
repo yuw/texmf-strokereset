@@ -1,0 +1,537 @@
+% !TEX program = lualatex
+% strokereset-theory-en.tex: formalization of the strokereset package (requirements, definitions, propositions, proofs).
+% English version of strokereset-theory-ja.tex.
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License.  See the file LICENSE in the repository.
+% <https://github.com/yuw/texmf-strokereset>
+%
+% Typeset twice with LuaLaTeX.
+% The sample graphic and the measured values (strokereset-doc.dat) must exist beforehand (doc/run.sh doc does all of this).
+% The class is jlreq, as in the Japanese version, so that both versions look the same.
+\documentclass[paper=a4,fontsize=10pt]{jlreq}
+\usepackage[en]{strokereset-doc}
+\usepackage{hyperref}
+\hypersetup{hidelinks,pdftitle={Formalization of the strokereset package},pdfauthor={Yuwsuke Kieda}}
+
+% Symbols.
+\newcommand\Par{\Pi}                         % all parameters
+\newcommand\Lin{L}                           % the line parameters
+\newcommand\sz{\sigma_0}                     % the default state
+\newcommand\set[2]{\mathsf{set}(#1,#2)}      % instruction that sets a value
+\newcommand\save{\mathsf{save}}
+\newcommand\rest{\mathsf{restore}}
+\newcommand\strk{\mathsf{stroke}}
+\newcommand\Do[1]{\mathsf{do}(#1)}
+\newcommand\val[3]{v_{#1}(#2;#3)}            % state of the k-th line: \val{k}{F}{\sigma}
+\newcommand\fin[2]{\mathrm{end}(#1;#2)}      % state after execution
+
+\title{Formalization of the \pkg{strokereset} package\\[.5\baselineskip]
+  \large Requirements, definitions, propositions, proofs\\[.3\baselineskip]
+  \normalsize Theory part}
+\author{Yuwsuke Kieda}
+\date{v20261211.0}
+
+\begin{document}
+\maketitle
+
+The \pkg{strokereset} package prevents the lines of a graphic placed in a document from being drawn with widths
+different from those seen when the graphic is opened on its own.
+This document formalizes how it does so.
+First, what is wanted is stated in words (Section~\ref{sec:req}).
+Next, the graphics state of PDF and a graphic are written with symbols (Section~\ref{sec:def}),
+and the condition under which a line of a graphic inherits the state of the caller is given (Section~\ref{sec:inherit}).
+Then it is proved that setting the default state at the start of a graphic removes the inheritance
+(Section~\ref{sec:reset}), and that putting the graphic into a form XObject keeps the state that was set from
+leaking out (Section~\ref{sec:form}).
+After the width of a line on paper (Section~\ref{sec:width}) and the box dimensions and the marks of tagged PDF
+(Section~\ref{sec:tex}), what can and cannot be said for each requirement is summarized (Section~\ref{sec:summary}).
+Finally, the predictions of the model are compared with measurements of the output (Section~\ref{sec:check}).
+
+How to use the package is described in the manual (\texttt{strokereset-en.pdf}).
+Section~\ref{sec:pdf} lists which concept of the PDF standard each symbol stands for.
+The numbers in the examples are measured from the output PDF every time this document is built.
+
+\tableofcontents
+
+%======================================================================
+\section{Requirements}\label{sec:req}
+
+What is wanted of a graphic placed in a document is the following.
+\begin{enumerate}
+  \item[(R1)\hspace{.5\zw}] \kyocho{Independence.} The width, the cap, the join and the dash pattern of the lines in a
+    graphic do not depend on the state at the point where the graphic is invoked.
+    They are drawn with the same values as when the graphic is opened on its own.
+  \item[(R2)\hspace{.5\zw}] \kyocho{No leak.} The state set for a graphic does not reach the content of the document
+    that follows the graphic.
+  \item[(R3)\hspace{.5\zw}] \kyocho{No movement.} The position, the size and the box dimensions of a graphic,
+    and the positions of the text before and after it, do not change.
+  \item[(R4)\hspace{.5\zw}] \kyocho{Inheritance of colour.} The state other than the five line values (colour and so on)
+    is inherited from the caller as before.
+  \item[(R5)\hspace{.5\zw}] \kyocho{Structure.} In tagged PDF, the marked content of a graphic and the structure tree
+    do not change.
+\end{enumerate}
+
+(R1) is the goal. (R2) to (R5) are what must not change when the handling of graphics is changed to satisfy (R1).
+
+%======================================================================
+\section{Symbols and definitions}\label{sec:def}
+
+\begin{stmt}[state]{Definition}\label{def:state}
+Let $\Par$ be the set of all parameters of the graphics state.
+The \kyocho{line parameters} are
+\[
+  \Lin=\{\,w,\ J,\ j,\ M,\ d\,\}\subset\Par ,
+\]
+in this order the line width, the line cap, the line join, the miter limit and the dash pattern.
+A \kyocho{state} is a map $\sigma$ that gives a value $\sigma(p)$ to each parameter $p\in\Par$.
+The \kyocho{default state} $\sz$ is the state that the PDF standard defines as the initial one;
+for the line parameters,
+\[
+  \sz(w)=1,\quad \sz(J)=0,\quad \sz(j)=0,\quad \sz(M)=10,\quad \sz(d)=([\,],0).
+\]
+\end{stmt}
+
+\begin{stmt}[instructions and graphics]{Definition}\label{def:prog}
+An \kyocho{instruction} is one of the following five kinds.
+\begin{itemize}
+  \item $\set{p}{v}$: set the value of the parameter $p$ to $v$ ($p\in\Par$).
+  \item $\save$: push the current state onto the stack.
+  \item $\rest$: pop the top of the stack and make it the current state.
+  \item $\strk$: stroke a line with the current state.
+  \item $\Do{G}$: invoke the graphic $G$ (Definition~\ref{def:do}).
+\end{itemize}
+A \kyocho{graphic} is a finite sequence $F$ of instructions in which $\save$ and $\rest$ balance
+(every $\rest$ has a matching $\save$ before it, and the depth of the stack at the end equals that at the start).
+\end{stmt}
+
+Instructions that neither change the state nor stroke (path construction and the like) play no part in what follows
+and are left out. Filling does not use the line parameters and is left out as well.
+
+\begin{stmt}[execution]{Definition}\label{def:exec}
+A graphic $F$ is executed from a state $\sigma$, instruction by instruction.
+The situation during execution is given by the current state $\tau$ and the stack of states.
+The current state when the $k$-th $\strk$ of $F$ is executed is called the \kyocho{state of the $k$-th line}
+and written $\val{k}{F}{\sigma}$.
+The current state after $F$ has been executed to the end is written $\fin{F}{\sigma}$.
+\end{stmt}
+
+\begin{stmt}[invocation]{Definition}\label{def:do}
+Executing $\Do{G}$ means doing $\save$, executing $G$, and doing $\rest$, in this order.
+A $\strk$ in $G$ is counted, in the order of execution, as a $\strk$ of the graphic that contains $\Do{G}$.
+\end{stmt}
+
+Definition~\ref{def:do} mirrors the rule for invoking a form XObject in PDF (\op{Do}).
+An invocation also changes the coordinate transformation and the clipping path;
+they are treated as parts of the state that $\rest$ brings back.
+
+\begin{stmt}[alone and in a document]{Definition}\label{def:alone}
+To \kyocho{open a graphic $F$ on its own} is to execute $F$ from the default state $\sz$.
+To \kyocho{place a graphic $F$ in a document} is to execute $\Do{F}$ in the content of the document at some state $\sigma$.
+This $\sigma$ is called the \kyocho{state of the caller}.
+\end{stmt}
+
+The content of a PDF page is executed from the default state.
+When the PDF of a graphic is opened on its own, the graphic is drawn from the default state.
+
+%======================================================================
+\section{Lines that inherit and lines that do not}\label{sec:inherit}
+
+\begin{stmt}[constant or inherited]{Proposition}\label{prop:dichotomy}
+Take a graphic $F$, a line number $k$ and a parameter $p\in\Par$. One of the following two holds.
+\begin{enumerate}
+  \item[(a)\hspace{.5\zw}] There is a value $c$, determined by $F$ alone, such that $\val{k}{F}{\sigma}(p)=c$
+    for every state $\sigma$.
+  \item[(b)\hspace{.5\zw}] $\val{k}{F}{\sigma}(p)=\sigma(p)$ for every state $\sigma$.
+\end{enumerate}
+Which of the two holds does not depend on $\sigma$; it is determined by $F$, $k$ and $p$.
+\end{stmt}
+\begin{shoumei}
+Fix a parameter $p$.
+We show, by induction on the number of instructions executed, that at every moment of the execution the value of $p$
+in the current state and the value of $p$ in each state on the stack are each either ``a constant determined by $F$
+alone'' or ``the value $\sigma(p)$ of the initial state'', and that which of the two it is does not depend on $\sigma$.
+
+At the start, the value of $p$ in the current state is $\sigma(p)$ and the stack is empty.
+$\set{p}{v}$ makes the value of $p$ in the current state the constant $v$.
+$\set{p'}{v}$ ($p'\ne p$) and $\strk$ do not change the value of $p$.
+$\save$ pushes the value in the current state onto the stack, and $\rest$ brings the value on the top of the stack
+back to the current state. Both keep the kind of each value (constant or $\sigma(p)$).
+$\Do{G}$ is the sequence $\save$, the instructions of $G$, $\rest$, so the same holds for it.
+Which instruction is executed does not depend on $\sigma$, so neither does the kind of a value.
+
+Applied to the moment when the $k$-th $\strk$ is executed, this gives (a) or (b).
+\end{shoumei}
+
+\begin{stmt}[closed and open lines]{Definition}\label{def:open}
+In case (a) of Proposition~\ref{prop:dichotomy}, the $k$-th line is said to be \kyocho{closed} with respect to $p$.
+In case (b), it is said to be \kyocho{open} with respect to $p$.
+\end{stmt}
+
+In a graphic without nested $\save$ and $\rest$, the $k$-th line is open with respect to $p$
+exactly when no $\set{p}{\cdot}$ comes before it.
+
+\begin{stmt}[when the appearance changes]{Corollary}\label{cor:differ}
+Place a graphic $F$ in a document where the state of the caller is $\sigma$.
+The value of $p$ for the $k$-th line differs from the value when $F$ is opened on its own
+if and only if the line is open with respect to $p$ and $\sigma(p)\ne\sz(p)$.
+\end{stmt}
+\begin{shoumei}
+By Definition~\ref{def:do}, the value in the document is $\val{k}{F}{\sigma}(p)$ ($\save$ does not change the state).
+The value when $F$ is opened on its own is $\val{k}{F}{\sz}(p)$.
+If the line is closed, both are the same constant.
+If it is open, the former is $\sigma(p)$ and the latter is $\sz(p)$.
+\end{shoumei}
+
+\begin{stmt}[the sample graphic]{Example}\label{ex:sample}
+The sample graphic of this document (\texttt{strokereset-doc-sample.pdf}) is
+\[
+  F=\bigl(\strk,\ \set{w}{0.4},\ \strk,\ \set{w}{1},\ \strk\bigr) .
+\]
+It strokes, in this order, a triangle, the arc of an angle mark and a horizontal line at the bottom.
+The first line is open with respect to $w$; the second and the third are closed.
+The value for the third line is $1$, the same as the default, but the line is closed because of $\set{w}{1}$.
+
+Some software writes no $\set{w}{1}$ while the line width is still the default $1$,
+and writes it only when returning to $1$ after another value has been used.
+In a graphic made by such software, among lines that are all 1\,bp wide, the early ones are open and the later ones
+are closed.
+In a document, only the early ones become thinner.
+\end{stmt}
+
+%======================================================================
+\section{Setting the default state at the start}\label{sec:reset}
+
+\begin{stmt}[reset sequence]{Definition}\label{def:reset}
+The \kyocho{reset sequence} is
+\[
+  R=\bigl(\set{w}{1},\ \set{J}{0},\ \set{j}{0},\ \set{M}{10},\ \set{d}{([\,],0)}\bigr) .
+\]
+As PDF operators it is \op{1 w 0 J 0 j 10 M [] 0 d}.
+The graphic obtained by putting $R$ before a graphic $F$ is written $R\cdot F$.
+\end{stmt}
+
+\begin{stmt}[independence]{Proposition}\label{prop:indep}
+Take a graphic $F$, a line number $k$ and a line parameter $p\in\Lin$.
+For every state $\sigma$,
+\[
+  \val{k}{R\cdot F}{\sigma}(p)=\val{k}{F}{\sz}(p) .
+\]
+That is, the values of the line parameters for the lines of $R\cdot F$ do not depend on the state of the caller,
+and equal the values when $F$ is opened on its own.
+\end{stmt}
+\begin{shoumei}
+$R$ contains no $\strk$, so the $k$-th line of $R\cdot F$ is the $k$-th line of $F$.
+Let $\sigma'$ be the state after $R$ has been executed; then $\val{k}{R\cdot F}{\sigma}=\val{k}{F}{\sigma'}$.
+$R$ sets every parameter in $\Lin$ to its default value, so $\sigma'(p)=\sz(p)$ for $p\in\Lin$.
+
+By Proposition~\ref{prop:dichotomy}, if the $k$-th line is closed with respect to $p$,
+$\val{k}{F}{\sigma'}(p)$ and $\val{k}{F}{\sz}(p)$ are the same constant.
+If it is open, $\val{k}{F}{\sigma'}(p)=\sigma'(p)=\sz(p)=\val{k}{F}{\sz}(p)$.
+\end{shoumei}
+
+\begin{stmt}[inheritance of colour]{Proposition}\label{prop:color}
+Take a graphic $F$, a line number $k$ and a parameter that is not a line parameter, $p\in\Par\setminus\Lin$.
+For every state $\sigma$,
+\[
+  \val{k}{R\cdot F}{\sigma}(p)=\val{k}{F}{\sigma}(p) .
+\]
+That is, putting $R$ in front does not change how colour and the like are inherited.
+\end{stmt}
+\begin{shoumei}
+The state $\sigma'$ after $R$ satisfies $\sigma'(p)=\sigma(p)$ for $p\notin\Lin$.
+By Proposition~\ref{prop:dichotomy}, $\val{k}{F}{\sigma'}(p)$ is either a constant or $\sigma'(p)=\sigma(p)$,
+and so equals $\val{k}{F}{\sigma}(p)$.
+\end{shoumei}
+
+\begin{stmt}[setting twice changes nothing]{Corollary}\label{cor:idem}
+The states of the lines of $R\cdot R\cdot F$ are the same as those of $R\cdot F$.
+\end{stmt}
+\begin{shoumei}
+The state after executing $R$ once and the state after executing it twice are the same.
+\end{shoumei}
+
+By Corollary~\ref{cor:idem}, the result does not change if a graphic is wrapped twice.
+Nor does the result for the line parameters change when the package is used together with another mechanism that
+sets the same values.
+
+\begin{stmt}[changing the sequence]{Remark}\label{rem:set}
+\cs{strokeresetset} replaces $R$ by another sequence $R'$.
+Let $\Lin'$ be the set of parameters that $R'$ sets, and $\sz'$ the values it sets.
+Proposition~\ref{prop:indep} holds for $p\in\Lin'$ and $\sz'$, and Proposition~\ref{prop:color} holds for
+$p\notin\Lin'$, by the same proofs.
+For example, if a colour is added to $R'$, colour no longer depends on the caller either.
+If $R'$ is $\set{w}{1}$ alone, only the line width is independent of the caller.
+\end{stmt}
+
+%======================================================================
+\section{Putting the graphic into a form XObject}\label{sec:form}
+
+If $R$ is merely put before a graphic, the values it sets reach the content of the document that follows the graphic.
+\pkg{strokereset} puts $R$ and the invocation of the graphic into one more graphic, and invokes that.
+
+\begin{stmt}[wrapped graphic]{Definition}\label{def:wrap}
+The \kyocho{wrapped graphic} of a graphic $F$ is
+\[
+  W(F)=R\cdot\bigl(\Do{F}\bigr) .
+\]
+In the document, $\Do{W(F)}$ is placed instead of $\Do{F}$.
+\end{stmt}
+
+\begin{stmt}[no leak]{Proposition}\label{prop:noleak}
+For every graphic $G$ and every state $\sigma$, the state after $\Do{G}$ is executed from $\sigma$ is $\sigma$.
+The stack is also the same as before the execution.
+\end{stmt}
+\begin{shoumei}
+$\Do{G}$ is the sequence $\save$, $G$, $\rest$.
+$\save$ pushes $\sigma$; since $\save$ and $\rest$ balance in $G$, the top of the stack after $G$ is that $\sigma$.
+$\rest$ pops it and makes it the current state.
+\end{shoumei}
+
+\begin{stmt}[lines of the wrapped graphic]{Proposition}\label{prop:wrap}
+Place a graphic $F$ as $\Do{W(F)}$ in a document where the state of the caller is $\sigma$.
+\begin{enumerate}
+  \item[(i)\hspace{.5\zw}] For the $k$-th line, the value of a line parameter $p\in\Lin$ is $\val{k}{F}{\sz}(p)$,
+    that is, the value when $F$ is opened on its own.
+  \item[(ii)\hspace{.5\zw}] For the $k$-th line, the value of a parameter that is not a line parameter, $p\notin\Lin$,
+    is the same as when $F$ is placed as $\Do{F}$.
+  \item[(iii)\hspace{.5\zw}] The state after $\Do{W(F)}$ is executed is $\sigma$.
+\end{enumerate}
+\end{stmt}
+\begin{shoumei}
+$\Do{W(F)}$ is the sequence $\save$, $R$, $\save$, $F$, $\rest$, $\rest$.
+$\save$ does not change the state, so the states of the lines of $F$ are those of $R\cdot F$ executed from $\sigma$.
+(i) is Proposition~\ref{prop:indep} and (ii) is Proposition~\ref{prop:color}.
+(iii) is Proposition~\ref{prop:noleak}.
+\end{shoumei}
+
+\begin{stmt}[difference from enclosing]{Remark}\label{rem:qQ}
+The same sequence $\save$, $R$, $\Do{F}$, $\rest$ can also be written directly into the page content with
+\op{q} and \op{Q}, without making a form XObject. The conclusions about the state are those of
+Proposition~\ref{prop:wrap}.
+The difference lies on the \hologo{TeX} side.
+\hologo{pdfTeX} and \hologo{LuaTeX} move the origin by accumulating coordinate transformations, and remember where it is.
+\op{Q} also restores the coordinate transformation, so when \op{q} and \op{Q} are written at different positions,
+the origin no longer agrees with the remembered one.
+To use this method, some device is needed to write \op{q} and \op{Q} at the same position.
+With a form XObject, the invocation is at one place, and the problem does not arise.
+\pkg{strokereset} uses a form XObject with \hologo{pdfTeX} and \hologo{LuaTeX}.
+
+dvipdfmx manages positions itself; the \cs{special}s that emit \op{q} and \op{Q}
+(\texttt{pdf:btrans} and \texttt{pdf:etrans}) can be written at different positions without moving the content
+that follows.
+On the other hand, a form XObject of dvipdfmx is defined under a name, so when a box containing a graphic is used
+repeatedly, the definition under the same name is emitted repeatedly.
+\pkg{strokereset} therefore uses the enclosing method with dvipdfmx and \hologo{XeTeX}.
+The sequence of instructions is then $\save$, $R$, $\Do{F}$, $\rest$, which is $\Do{W(F)}$ with its outer invocation
+written out.
+Proposition~\ref{prop:wrap} holds unchanged.
+\end{stmt}
+
+%======================================================================
+\section{The width of a line on paper}\label{sec:width}
+
+The line width $w$ is a length in the coordinate system in effect when the line is stroked.
+When a graphic is placed enlarged or reduced, the width on paper changes.
+
+\begin{stmt}[width on paper]{Proposition}\label{prop:width}
+Place a graphic with the same scale $s$ horizontally and vertically (it may also be rotated).
+A line of width $w$ in the graphic is $s\,w$ wide on paper.
+\end{stmt}
+\begin{shoumei}
+A line is drawn as the region obtained by widening the path by $w/2$ on each side, under the coordinate
+transformation in effect when it is stroked.
+A scaling by $s$ combined with a rotation multiplies lengths in every direction by $s$,
+so the width of the region becomes $s\,w$.
+\end{shoumei}
+
+When the horizontal and the vertical scales differ, the width on paper depends on the direction of the line.
+What the line width in the graphic is remains as in Proposition~\ref{prop:wrap}.
+
+\begin{stmt}[widths for the sample graphic]{Example}\label{ex:width}
+Place the graphic of Example~\ref{ex:sample} with scale $s=0.5$ where the line width is $\sigma(w)=0.3985$ (0.4\,pt).
+By Corollary~\ref{cor:differ}, Proposition~\ref{prop:wrap} and Proposition~\ref{prop:width},
+the widths on paper (bp) are as follows.
+
+\begin{center}
+\begin{tabular}{lccc}\toprule
+  & triangle & arc & horizontal line\\\midrule
+  line width when opened on its own & $1$ & $0.4$ & $1$\\
+  placed as $\Do{F}$ & $0.5\times0.3985=0.199$ & $0.5\times0.4=0.2$ & $0.5\times1=0.5$\\
+  placed as $\Do{W(F)}$ & $0.5\times1=0.5$ & $0.5\times0.4=0.2$ & $0.5\times1=0.5$\\\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+Placed as $\Do{F}$, the triangle and the horizontal line, both of line width 1, get different widths.
+The triangle is even thinner than the arc of line width 0.4.
+\end{stmt}
+
+%======================================================================
+\section{What is kept on the \protect\hologo{TeX} side}\label{sec:tex}
+
+Up to Section~\ref{sec:form}, the discussion is about the state of PDF.
+(R3) and (R5) are requirements about how \hologo{TeX} places a graphic.
+
+\subsection{Box dimensions}
+
+\pkg{graphics} calls a command for each type of graphic (\cs{Ginclude@pdf} and so on) to make a box,
+gives the box the requested width and height (\cs{Gin@req@width}, \cs{Gin@req@height}), and outputs it.
+When a graphic is placed, \pkg{strokereset} replaces the command for the type of that graphic by the following.
+
+\begin{enumerate}
+  \item Put the reset sequence $R$ and the output of the original command into one box.
+  \item Give the box the requested width and height, and depth 0.
+  \item Make the box a form XObject (this step does not exist with dvipdfmx and \hologo{XeTeX}).
+  \item Output a box that invokes the form XObject. Its dimensions are those of the box of step 2
+    (with dvipdfmx and \hologo{XeTeX}, the box of step 2 is output between a \cs{special} that saves the state and
+    a \cs{special} that restores it).
+\end{enumerate}
+
+\begin{stmt}[no movement]{Proposition}\label{prop:box}
+The box output by the replaced command has the dimensions that \pkg{graphics} gives it in the end.
+The graphic is drawn at the same position relative to the reference point of the box as before the replacement.
+\end{stmt}
+\begin{shoumei}
+The dimensions of the box of step 4 are the requested ones given in step 2.
+\pkg{graphics} gives the same dimensions to that box once more.
+The origin of the form XObject is the reference point of the box.
+The output of the original command starts at the reference point of the box of step 1,
+so when the form is invoked, it is drawn at the same position from the reference point of the box.
+With the enclosing method, the box of step 2 is output as it is, so the position does not change.
+\end{shoumei}
+
+The requested dimensions are given in step 2 so that the extent of the form XObject (\texttt{BBox}) is the extent
+of the graphic.
+If the extent is smaller than the graphic, the graphic is clipped.
+
+\subsection{The marks of tagged PDF}
+
+In tagged PDF, the invocation of a graphic in the page content is enclosed in marked-content operators
+(\op{BDC} and \op{EMC}).
+The \texttt{Figure} element of the structure tree refers to a part of the page content through the number of this mark.
+The marks are placed in \cs{Gin@setfile} of \pkg{graphics}, before and after the call of the command for the type.
+
+\begin{stmt}[structure]{Proposition}\label{prop:tag}
+Replacing the commands for the types does not change the sequence of marks in the page content.
+What changes is only that the invocation enclosed in the marks refers to the wrapped graphic $W(F)$ instead of
+the graphic $F$.
+\end{stmt}
+\begin{shoumei}
+The marks are placed by \cs{Gin@setfile}; what is replaced is the command for the type, called from within it.
+The replaced command places no marks and outputs one invocation of a form XObject
+(tagged PDF can be made with \hologo{LuaTeX} and \hologo{pdfTeX}, where the form XObject method is used).
+\end{shoumei}
+
+If \cs{Ginclude@graphics}, which calls \cs{Gin@setfile}, were put into the form XObject as a whole,
+the marks would go into the form XObject as well.
+The page content would then have no marks around the graphic,
+and the \texttt{Figure} element of the structure tree would refer to nothing in the page content.
+The commands for the types are replaced in order to avoid this.
+
+%======================================================================
+\section{What can be said for each requirement}\label{sec:summary}
+
+\begin{srtable}{tab:summary}{The requirements and the propositions that support them}
+\begin{tabular}{llp{.44\linewidth}}\toprule
+  Requirement & Proposition & What can be said\\\midrule
+  (R1) independence & Proposition~\ref{prop:wrap}(i) & The line parameters have the values of the graphic opened
+    on its own\\
+  (R2) no leak & Proposition~\ref{prop:wrap}(iii) & The state after the graphic is the state before it\\
+  (R3) no movement & Proposition~\ref{prop:box} & The box dimensions and the position of the graphic do not change\\
+  (R4) colour & Proposition~\ref{prop:wrap}(ii) & Everything but the line parameters has the same values
+    as before\\
+  (R5) structure & Proposition~\ref{prop:tag} & The sequence of marks in the page content does not change\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+What cannot be said is listed as well.
+
+\begin{itemize}
+  \item (R1) can be said only for the line parameters $\Lin$.
+    A line that is open with respect to colour, opacity or the text state is drawn with the values of the caller,
+    as (R4) says.
+    To make these independent too, replace the reset sequence (Remark~\ref{rem:set}).
+  \item Values set inside a graphic are not changed.
+    A line for which the graphic sets the line width to 0 is drawn as the thinnest line of the output device,
+    just as when the graphic is opened on its own.
+  \item Proposition~\ref{prop:width} gives the width for equal horizontal and vertical scales.
+  \item The model of this document assumes that $\set{p}{v}$ changes one parameter only.
+    PDF has an operator that sets several parameters at once from a dictionary (\op{gs}).
+    A \op{gs} in a graphic can be read as a sequence of $\set{p}{v}$, one for each parameter in the dictionary,
+    and the same argument applies.
+  \item Proposition~\ref{prop:tag} rests on a fact about where \cs{Gin@setfile} of \pkg{graphics} places the marks.
+    If the place changes, the proposition need not hold. It is checked on the actual output (Section~\ref{sec:check}).
+\end{itemize}
+
+%======================================================================
+\section{Correspondence with the concepts of PDF}\label{sec:pdf}
+
+Table~\ref{tab:pdf} lists which concept of the PDF standard each symbol of this document stands for.
+The clause numbers are those of ISO 32000-1.
+
+\begin{srtable}{tab:pdf}{The symbols and the concepts of the PDF standard (ISO 32000-1)}
+\begin{tabular}{lp{.48\linewidth}l}\toprule
+  Symbol & Concept of PDF & Clause\\\midrule
+  state $\sigma$, default state $\sz$ & the graphics state and its initial values & 8.4.1\\
+  $w$, $J$, $j$, $M$, $d$ & line width, line cap, line join, miter limit, dash pattern & 8.4.3\\
+  $\set{p}{v}$ & the operators \op{w}, \op{J}, \op{j}, \op{M}, \op{d} and so on & 8.4.4\\
+  $\save$, $\rest$ & \op{q}, \op{Q} (the graphics state stack) & 8.4.2\\
+  $\strk$ & the operators that stroke: \op{S}, \op{s}, \op{B}, \op{b} and so on & 8.5.3\\
+  graphic $F$, $\Do{F}$ & a form XObject and its invocation \op{Do} & 8.10\\
+  marks & marked content (\op{BDC}, \op{EMC}) & 14.6\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+%======================================================================
+\section{Comparing the model with the implementation}\label{sec:check}
+
+The predictions of Example~\ref{ex:width} are compared with measurements of the output.
+A document that places the sample graphic at 50\,\% where the line width is 0.3985\,bp
+(\texttt{strokereset-doc-measure.tex}) is typeset through six routes,
+with \pkg{strokereset} turned off ($\Do{F}$) and turned on ($\Do{W(F)}$).
+The lines of the output PDF are read with \texttt{mutool trace}, and each line width is multiplied by the scale
+to get the width on paper.
+
+\srexpect{lualatex/off/1}{0.199}\srexpect{lualatex/off/2}{0.2}\srexpect{lualatex/off/3}{0.5}%
+\srexpect{lualatex/on/1}{0.5}\srexpect{lualatex/on/2}{0.2}\srexpect{lualatex/on/3}{0.5}%
+\srexpect{pdflatex/off/1}{0.199}\srexpect{pdflatex/off/2}{0.2}\srexpect{pdflatex/off/3}{0.5}%
+\srexpect{pdflatex/on/1}{0.5}\srexpect{pdflatex/on/2}{0.2}\srexpect{pdflatex/on/3}{0.5}%
+\srexpect{xelatex/off/1}{0.199}\srexpect{xelatex/off/2}{0.2}\srexpect{xelatex/off/3}{0.5}%
+\srexpect{xelatex/on/1}{0.5}\srexpect{xelatex/on/2}{0.2}\srexpect{xelatex/on/3}{0.5}%
+\srexpect{platex/off/1}{0.199}\srexpect{platex/off/2}{0.2}\srexpect{platex/off/3}{0.5}%
+\srexpect{platex/on/1}{0.5}\srexpect{platex/on/2}{0.2}\srexpect{platex/on/3}{0.5}%
+\srexpect{uplatex/off/1}{0.199}\srexpect{uplatex/off/2}{0.2}\srexpect{uplatex/off/3}{0.5}%
+\srexpect{uplatex/on/1}{0.5}\srexpect{uplatex/on/2}{0.2}\srexpect{uplatex/on/3}{0.5}%
+\srexpect{dvilualatex/off/1}{0.199}\srexpect{dvilualatex/off/2}{0.2}\srexpect{dvilualatex/off/3}{0.5}%
+\srexpect{dvilualatex/on/1}{0.5}\srexpect{dvilualatex/on/2}{0.2}\srexpect{dvilualatex/on/3}{0.5}%
+\newcommand\srrow[2]{#1 & \srdata{#2/off/1} & \srdata{#2/off/2} & \srdata{#2/off/3}
+  & \srdata{#2/on/1} & \srdata{#2/on/2} & \srdata{#2/on/3}\\}
+\begin{srtable}{tab:check}{Predicted and measured line widths on paper (bp)}
+\begin{tabular}{lcccccc}\toprule
+  & \multicolumn{3}{c}{$\Do{F}$ (off)} & \multicolumn{3}{c}{$\Do{W(F)}$ (on)}\\
+  \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+  & triangle & arc & line & triangle & arc & line\\\midrule
+  predicted (Example~\ref{ex:width}) & 0.199 & 0.2 & 0.5 & 0.5 & 0.2 & 0.5\\\midrule
+  \srrow{\hologo{LuaLaTeX}}{lualatex}
+  \srrow{\hologo{pdfLaTeX}}{pdflatex}
+  \srrow{\hologo{XeLaTeX}}{xelatex}
+  \srrow{\pLaTeX{} + dvipdfmx}{platex}
+  \srrow{\upLaTeX{} + dvipdfmx}{uplatex}
+  \srrow{\hologo{LuaLaTeX} (DVI) + dvipdfmx}{dvilualatex}\bottomrule
+\end{tabular}
+\end{srtable}
+
+When this document is typeset, each measured value in Table~\ref{tab:check} is compared with the prediction.
+If any of them differs, \texttt{doc/run.sh doc} fails.
+
+(R2), (R3) and (R5) are checked by the tests (\texttt{doc/run.sh test}).
+\begin{itemize}
+  \item (R2): the line width of the frame of an \cs{fbox} around a graphic is the same with and without \pkg{strokereset}.
+  \item (R3): the positions of the text and of the graphics are the same with and without \pkg{strokereset},
+    to the unit of 0.001\,bp.
+  \item (R5): in tagged PDF, the sequence of marks in the page content and the structure tree are the same
+    with and without \pkg{strokereset}.
+\end{itemize}
+
+\end{document}

@@ -6,7 +6,7 @@
 # <https://github.com/yuw/texmf-strokereset>
 #
 #   ./run.sh test   試験（test/run.sh）を回す
-#   ./run.sh doc    見本の図版を作り，線の太さを測り，説明書（マニュアル編，理論編）を組む
+#   ./run.sh doc    見本の図版を作り，線の太さを測り，説明書（マニュアル編，理論編の日本語版と英語版）を組む
 #   ./run.sh all    testとdoc
 #
 # TEXBINにTeX Liveの実行ファイルのディレクトリを指定できる．
@@ -66,7 +66,7 @@ build_doc() {
   measure
   cd "$DOCDIR"
   log=strokereset.build.log
-  for d in strokereset-ja strokereset-theory-ja; do
+  for d in strokereset-ja strokereset-theory-ja strokereset-en strokereset-theory-en; do
     # 目次と相互参照のために2回まわす．参照が落ち着かなければ，4回まで続ける．
     for i in 1 2 3 4; do
       lualatex -interaction=nonstopmode -file-line-error $d.tex > "$log" 2>&1 </dev/null || {

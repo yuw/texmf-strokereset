@@ -7,8 +7,22 @@
 % 説明書（マニュアル編，理論編）が読み込む．LuaLaTeXで組む．
 % 見本の図版は実際にstrokeresetで置く．
 % 線の太さの数値は，doc/run.sh docが組上りから測ってstrokereset-doc.datに書き出したものを読む．
+% オプション：ja（既定）は日本語版，enは英語版（表と図の題，証明の見出し，強調の書体を英語向けにする）．
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{strokereset-doc}[2026/12/11 v20261211.0 helpers for the strokereset manuals]
+
+\newif\ifsr@en
+\DeclareOption{ja}{\sr@enfalse}
+\DeclareOption{en}{\sr@entrue}
+\ProcessOptions\relax
+% 言語で変わる語．
+\ifsr@en
+  \def\sr@tablename{Table~}\def\sr@figname{Figure~}\def\sr@proofname{Proof}
+  % 目次の見出し．欧文の行が，分けられない語（命令の名前など）ではみ出さないようにする．
+  \AtBeginDocument{\renewcommand\contentsname{Contents}\emergencystretch1.5\zw}
+\else
+  \def\sr@tablename{表}\def\sr@figname{図}\def\sr@proofname{証明}
+\fi
 
 \RequirePackage{array}
 \RequirePackage{booktabs}
@@ -33,8 +47,12 @@
 \newcommand\cs[1]{\texttt{\textbackslash #1}}
 % PDFの演算子と演算子列．
 \newcommand\op[1]{\texttt{#1}}
-% 強調：和文はゴシック体．
-\newcommand\kyocho[1]{{\gtfamily\sffamily #1}}
+% 強調：和文はゴシック体．英語版は太字．
+\ifsr@en
+  \newcommand\kyocho[1]{\textbf{#1}}
+\else
+  \newcommand\kyocho[1]{{\gtfamily\sffamily #1}}
+\fi
 % メタ変数．山括弧は数式から取る．
 \newcommand\meta[1]{%
   \ensuremath{\langle}\kern0pt #1\kern0pt \ensuremath{\rangle}}
@@ -60,7 +78,7 @@
 \newenvironment{srtable}[2]
   {\begin{table}[htbp]\centering
    \refstepcounter{table}\label{#1}%
-   \sr@caption{表\thetable}{#2}%
+   \sr@caption{\sr@tablename\thetable}{#2}%
    \vskip.3\baselineskip}
   {\end{table}}
 \newenvironment{srfigure}[2]
@@ -68,7 +86,7 @@
    \def\sr@figtitle{#2}%
    \refstepcounter{figure}\label{#1}}
   {\par\vskip.5\baselineskip
-   \sr@caption{図\thefigure}{\sr@figtitle}%
+   \sr@caption{\sr@figname\thefigure}{\sr@figtitle}%
    \end{figure}}
 % 見本を横に並べる．題は上に置く．
 \newcommand\sr@col[3]{%
@@ -115,11 +133,11 @@
 \newcounter{stmt}
 \newenvironment{stmt}[2][]{%
   \par\addvspace{.5\baselineskip}\refstepcounter{stmt}%
-  \noindent\kyocho{#2\thestmt}%
-  \if\relax\detokenize{#1}\relax\else （#1）\fi\hspace{1\zw}\ignorespaces}
+  \noindent\kyocho{#2\ifsr@en~\fi\thestmt}%
+  \if\relax\detokenize{#1}\relax\else \ifsr@en\ (#1)\else （#1）\fi\fi\hspace{1\zw}\ignorespaces}
   {\par\addvspace{.5\baselineskip}}
 \newenvironment{shoumei}{%
-  \par\noindent\kyocho{証明}\hspace{1\zw}\ignorespaces}
-  {\unskip\nobreak\hfill □\par\addvspace{.5\baselineskip}}
+  \par\noindent\kyocho{\sr@proofname}\hspace{1\zw}\ignorespaces}
+  {\unskip\nobreak\hfill \ifsr@en$\square$\else □\fi\par\addvspace{.5\baselineskip}}
 
 \endinput

@@ -1,0 +1,417 @@
+% !TEX program = lualatex
+% strokereset-en.tex: user manual of the strokereset package (usage, commands, compatibility, limitations, files).
+% English version of strokereset-ja.tex.
+%
+% Copyright (c) 2026 Yuwsuke Kieda
+% MIT License.  See the file LICENSE in the repository.
+% <https://github.com/yuw/texmf-strokereset>
+%
+% Typeset twice with LuaLaTeX.
+% The sample graphic and the measured values (strokereset-doc.dat) must exist beforehand (doc/run.sh doc does all of this).
+% The class is jlreq, as in the Japanese version, so that both versions look the same.
+\documentclass[paper=a4,fontsize=10pt]{jlreq}
+\usepackage[en]{strokereset-doc}
+\usepackage{hyperref}
+\hypersetup{hidelinks,pdftitle={The strokereset package},pdfauthor={Yuwsuke Kieda}}
+
+\title{The \pkg{strokereset} package\\[.5\baselineskip]
+  \large Drawing included graphics from the default PDF line state\\[.3\baselineskip]
+  \normalsize User manual}
+\author{Yuwsuke Kieda}
+\date{v20261211.0}
+
+\begin{document}
+\maketitle
+
+\pkg{strokereset} makes every graphic placed with \cs{includegraphics} start from the default
+line state of PDF (line width 1\,bp, and so on).
+It works with \hologo{LuaTeX}, \hologo{pdfTeX}, dvipdfmx and \hologo{XeTeX}.
+This document describes how to use the package.
+Why the method works is formalized and proved in the theory part (\texttt{strokereset-theory-en.pdf}).
+
+The samples in this document are really typeset with \pkg{strokereset}.
+The line widths quoted are measured from the output PDF every time the documentation is built.
+
+\tableofcontents
+
+%======================================================================
+\section{Overview}
+
+\subsection{What happens}
+
+In PDF, a line is stroked 1\,bp wide unless a line width has been set.
+For this reason, software that produces graphics sometimes writes no line width (\op{1 w}) before a 1\,bp line.
+
+When \hologo{TeX} places a PDF graphic in a document, the graphic becomes a part called a \emph{form XObject}.
+A form XObject inherits the graphics state that is current where it is invoked.
+If the line width happens to be 0.4\,pt at that point, a line that the graphic strokes without setting a
+line width comes out 0.4\,pt wide, not 1\,bp.
+A line that looks 1\,bp wide when the graphic is opened on its own becomes thinner in the document.
+
+Places where the line width is 0.4\,pt are not rare.
+TikZ, for example, sets the line width to 0.4\,pt at the start of a picture.
+A graphic placed in a TikZ \texttt{node}, or in a box of \pkg{tcolorbox}, therefore receives this line width.
+
+\subsection{What the package changes}
+
+With \pkg{strokereset} loaded, a graphic is drawn with the same line widths as when it is opened on its own,
+including the lines stroked without setting a line width (Figure~\ref{fig:overview}).
+Nothing has to be added to \cs{includegraphics}.
+
+\begin{srfigure}{fig:overview}{The sample graphic placed in a TikZ \texttt{node} (magnified 1.4 times).
+  The triangle is a 1\,bp line stroked without setting a line width; the horizontal line at the bottom is stroked
+  after setting the line width to 1\,bp}
+\srtwo{Not loaded}{{\strokeresetoff\srsample[1.4]}}
+      {Loaded}{\srsample[1.4]}
+\end{srfigure}
+
+The sample graphic strokes three times.
+The triangle is stroked without setting a line width; the arc of the angle mark is stroked after \op{0.4 w};
+the horizontal line at the bottom is stroked after \op{1 w}.
+Without the package, only the triangle is stroked with the line width of the caller, and it comes out thinner
+than the horizontal line, which should have the same width of 1\,bp.
+
+Table~\ref{tab:overview} gives the line widths on paper when this graphic is placed at 50\,\% where the line width
+0.3985\,bp (0.4\,pt) is in effect (\hologo{LuaLaTeX}).
+With the package, the triangle gets the same width as the horizontal line. The arc and the horizontal line do not change.
+\srexpect{lualatex/off/1}{0.199}\srexpect{lualatex/off/2}{0.2}\srexpect{lualatex/off/3}{0.5}%
+\srexpect{lualatex/on/1}{0.5}\srexpect{lualatex/on/2}{0.2}\srexpect{lualatex/on/3}{0.5}%
+
+\begin{srtable}{tab:overview}{Line widths on paper (bp) when the sample graphic is placed at 50\,\%}
+\begin{tabular}{lccc}\toprule
+  & triangle (not set) & arc (\op{0.4 w}) & horizontal line (\op{1 w})\\\midrule
+  intended width & 0.5 & 0.2 & 0.5\\
+  not loaded & \srdata{lualatex/off/1} & \srdata{lualatex/off/2} & \srdata{lualatex/off/3}\\
+  loaded & \srdata{lualatex/on/1} & \srdata{lualatex/on/2} & \srdata{lualatex/on/3}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+\subsection{The state that is reset}
+
+\pkg{strokereset} resets five values, the ones that determine the shape of a line (Table~\ref{tab:state}).
+The default values are those that the PDF standard (ISO 32000) defines as the initial values of the graphics state.
+The names in parentheses are those used in the Stroke panel of Adobe Illustrator.
+
+\begin{srtable}{tab:state}{The five values reset to their defaults}
+\begin{tabular}{lccp{.5\linewidth}}\toprule
+  Name in the standard & Operator & Default & Meaning (name in Illustrator)\\\midrule
+  line width & \op{w} & \op{1} & Lines are 1\,bp wide (stroke weight)\\
+  line cap & \op{J} & \op{0} & Butt cap: the line is squared off at its endpoint (Butt Cap)\\
+  line join & \op{j} & \op{0} & Miter join: the outer edges of the two segments are extended until they meet
+    (Miter Join)\\
+  miter limit & \op{M} & \op{10} & When the miter would be longer than 10 times the line width, the corner is
+    beveled instead (the miter limit of Miter Join)\\
+  dash pattern & \op{d} & \op{[] 0} & Solid line (no dashes)\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+Colour, opacity and the text state are not reset (Section~\ref{sec:scope}).
+
+%======================================================================
+\section{Requirements}
+
+\begin{srtable}{tab:req}{Requirements}
+\begin{tabular}{lp{.62\linewidth}}\toprule
+  Engines and drivers & \hologo{LuaTeX} (PDF output), \hologo{pdfTeX} (PDF output),
+    dvipdfmx ((u)\pLaTeX{}, \hologo{LaTeX} and \hologo{LuaLaTeX} with DVI output), \hologo{XeTeX}\\
+  \hologo{TeX} Live & Tested with 2025 and 2026. Tagged PDF is tested with 2026\\
+  Required packages & \pkg{graphics} or \pkg{graphicx}. \pkg{strokereset} itself loads no package\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+With any other driver, such as dvips, the package does nothing.
+It issues one warning in that case (not an error).
+The warning is there so that a forgotten driver option with (u)\pLaTeX{} does not go unnoticed.
+
+%======================================================================
+\section{Installation}
+
+The top level of the repository is itself a texmf tree.
+Put it over \texttt{TEXMFHOME} or a similar tree, or name it as an additional tree.
+
+\begin{code}
+# Use it as an additional tree (the trailing comma is needed)
+export TEXMFAUXTREES=/path/to/texmf-strokereset,
+\end{code}
+
+\begin{code}
+# Copy it into TEXMFHOME
+cp -R tex doc "$(kpsewhich -var-value=TEXMFHOME)"/
+\end{code}
+
+%======================================================================
+\section{Usage}
+
+Load the package in the preamble, either before or after \pkg{graphicx}.
+
+\begin{code}
+\usepackage{graphicx}
+\usepackage{strokereset}
+\end{code}
+
+Loading is all that is needed: the package acts on every \cs{includegraphics} that follows.
+The position, the size and the box dimensions of a graphic do not change.
+Only the appearance of the lines stroked without setting the line width and the like changes.
+
+With (u)\pLaTeX{}, give the driver of \pkg{graphicx}.
+Otherwise the default driver is dvips, and \pkg{strokereset} issues a warning and does nothing.
+
+\begin{code}
+\documentclass[dvipdfmx]{jlreq}
+\usepackage{graphicx}
+\usepackage{strokereset}
+\end{code}
+
+%======================================================================
+\section{Commands}\label{sec:commands}
+
+There are no options. There are three commands (Table~\ref{tab:commands}).
+
+\begin{srtable}{tab:commands}{Commands}
+\begin{tabular}{lp{.5\linewidth}}\toprule
+  Command & Meaning\\\midrule
+  \cs{strokeresetoff} & Turns \pkg{strokereset} off for the graphics that follow\\
+  \cs{strokereseton} & Turns \pkg{strokereset} on for the graphics that follow (the default)\\
+  \cs{strokeresetset}\texttt{\{}\meta{PDF operators}\texttt{\}} & Changes the operators put at the start of a graphic.
+    The default is \op{1 w 0 J 0 j 10 M [] 0 d}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+\subsection{\cs{strokeresetoff} and \cs{strokereseton}: turning off and on}
+
+Both obey \hologo{TeX} groups. Used in a group, they act only on the graphics in that group.
+
+\begin{code}
+{\strokeresetoff\includegraphics{a.pdf}}   % off for this graphic only
+\includegraphics{b.pdf}                    % on
+\end{code}
+
+Use them when a graphic is meant to inherit the line width of the caller.
+
+\subsection{\cs{strokeresetset}: changing the operators}
+
+Replaces the operators put at the start of a graphic by the argument. It obeys groups as well.
+The argument is written into the PDF content stream as it is. It must be a valid sequence of PDF operators.
+A warning is issued when \op{q} and \op{Q} in the argument do not balance,
+because an unbalanced sequence yields a PDF whose state is broken for the content that follows the graphic.
+Nothing else is checked.
+
+\begin{code}
+% Reset the line width only; caps, joins and dashes are inherited from the caller
+\strokeresetset{1 w}
+% Reset the five line values and also set the colour to black
+\strokeresetset{1 w 0 J 0 j 10 M [] 0 d 0 g 0 G}
+\end{code}
+
+%======================================================================
+\section{What is reset and what is not}\label{sec:scope}
+
+\subsection{What is reset}
+
+The lines of a graphic that are stroked \kyocho{before} the graphic sets the line width, the line cap, the line join,
+the miter limit or the dash pattern are now drawn with the default values.
+Lines stroked after the graphic has set a value were already drawn as specified, and do not change.
+
+\subsection{What is not reset}
+
+The following are inherited from the caller as before.
+
+\begin{itemize}
+  \item \kyocho{Colour} (\op{g}, \op{G}, \op{rg}, \op{RG}, \op{k}, \op{K} and so on).
+    It is not reset because a graphic that sets no colour is sometimes coloured by enclosing it in \cs{color}.
+  \item \kyocho{Opacity, blend mode, overprint} and the other values set through an ExtGState dictionary.
+  \item \kyocho{The text state} (character spacing, text rendering mode and so on).
+  \item \kyocho{The coordinate transformation and the clipping path.}
+    They determine where and how large the graphic is, and must be inherited.
+\end{itemize}
+
+To reset colour or the like as well, add the operators with \cs{strokeresetset} (Section~\ref{sec:commands}).
+
+\subsection{Lines of width 0}
+
+A line for which the graphic sets the line width to 0 (\op{0 w}) is drawn as the thinnest line the output device
+can render.
+This is a setting inside the graphic, so \pkg{strokereset} does not change it.
+
+%======================================================================
+\section{Where the problem occurs and where it does not}\label{sec:where}
+
+The lines of a graphic become thinner when the line width is not 1\,bp at the point where the graphic is invoked.
+The following cases have been typeset and checked.
+
+\begin{srtable}{tab:where}{Where a graphic is placed, and the width of a line with no line width set (placed at natural size)}
+\begin{tabular}{lcc}\toprule
+  Where the graphic is placed & Not loaded & Loaded\\\midrule
+  in running text & 1\,bp & 1\,bp\\
+  in an \cs{fbox} & 1\,bp & 1\,bp\\
+  right after a rule (\cs{rule}) & 1\,bp & 1\,bp\\
+  in a TikZ \texttt{node} & 0.3985\,bp & 1\,bp\\
+  in a box of \pkg{tcolorbox} & 0.3985\,bp & 1\,bp\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+The rules of \hologo{LaTeX} and the frame of \cs{fbox} leave no line width behind.
+TikZ, and \pkg{tcolorbox}, which draws its frames with TikZ, keep the line width 0.4\,pt while inside a picture,
+so it reaches a graphic placed there.
+The results in Table~\ref{tab:where} were the same with \hologo{LuaLaTeX}, \hologo{pdfLaTeX}, \hologo{XeLaTeX}
+and (u)\pLaTeX{} (dvipdfmx).
+
+%======================================================================
+\section{Differences between the engines}\label{sec:engine}
+
+What is done is the same with every engine:
+the graphics state is saved before the graphic, the default state is set, the graphic is drawn,
+and the state is restored afterwards.
+The means of saving and restoring differs (Table~\ref{tab:engine}).
+With \hologo{LuaTeX} and \hologo{pdfTeX}, the graphic is put into one more form XObject.
+Invoking a form XObject saves the state before and restores it after.
+With dvipdfmx and \hologo{XeTeX}, no form XObject is made; the graphic is enclosed between a \cs{special}
+that saves the state and a \cs{special} that restores it.
+
+\begin{srtable}{tab:engine}{Means of saving and restoring the graphics state}
+\begin{tabular}{ll}\toprule
+  Engine and driver & Means\\\midrule
+  \hologo{LuaTeX} (PDF output) & \cs{saveboxresource}, \cs{useboxresource}\\
+  \hologo{pdfTeX} (PDF output) & \cs{pdfxform}, \cs{pdfrefxform}\\
+  dvipdfmx, \hologo{XeTeX} & \cs{special}s \texttt{pdf:btrans}, \texttt{pdf:etrans}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+Which means is used is decided from the driver of \pkg{graphics} (\cs{Gin@driver}).
+The dvipdfmx means is used when the driver is \texttt{dvipdfmx.def} or \texttt{xetex.def}.
+
+Table~\ref{tab:engines} gives the line widths on paper measured with the sample graphic placed at 50\,\%.
+With every engine, the triangle becomes 0.5\,bp wide when the package is loaded.
+\srexpect{pdflatex/on/1}{0.5}\srexpect{xelatex/on/1}{0.5}\srexpect{platex/on/1}{0.5}%
+\srexpect{uplatex/on/1}{0.5}\srexpect{dvilualatex/on/1}{0.5}%
+\srexpect{pdflatex/off/1}{0.199}\srexpect{xelatex/off/1}{0.199}\srexpect{platex/off/1}{0.199}%
+\srexpect{uplatex/off/1}{0.199}\srexpect{dvilualatex/off/1}{0.199}%
+
+\begin{srtable}{tab:engines}{Width on paper (bp) of the triangle (no line width set), by engine}
+\begin{tabular}{lcc}\toprule
+  Engine & Not loaded & Loaded\\\midrule
+  \hologo{LuaLaTeX} & \srdata{lualatex/off/1} & \srdata{lualatex/on/1}\\
+  \hologo{pdfLaTeX} & \srdata{pdflatex/off/1} & \srdata{pdflatex/on/1}\\
+  \hologo{XeLaTeX} & \srdata{xelatex/off/1} & \srdata{xelatex/on/1}\\
+  \pLaTeX{} + dvipdfmx & \srdata{platex/off/1} & \srdata{platex/on/1}\\
+  \upLaTeX{} + dvipdfmx & \srdata{uplatex/off/1} & \srdata{uplatex/on/1}\\
+  \hologo{LuaLaTeX} (DVI output) + dvipdfmx & \srdata{dvilualatex/off/1} & \srdata{dvilualatex/on/1}\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+With dvipdfmx, an EPS graphic is converted to a separate PDF by Ghostscript before it is placed.
+The converted PDF sets its line width itself, so it does not inherit the line width of the caller in the first place.
+
+%======================================================================
+\section{Use with other packages}\label{sec:compat}
+
+\subsection{TikZ and \pkg{tcolorbox}}
+
+The package acts on graphics placed in a \texttt{node} or in a box (Section~\ref{sec:where}).
+It does not affect the lines and frames that TikZ draws.
+
+\subsection{\pkg{pdfpages}}
+
+Pages inserted with \cs{includepdf} go through \cs{includegraphics} as well, and are treated in the same way.
+The combination has been checked to typeset without errors.
+
+\subsection{Bitmap images}
+
+PNG and JPEG images are treated in the same way.
+A bitmap image strokes no lines, so its appearance does not change.
+
+\subsection{Tagged PDF}
+
+The package can be used for tagged PDF made with \texttt{tagging=on} of \cs{DocumentMetadata}
+(\hologo{LuaLaTeX}, \hologo{pdfLaTeX}).
+The marked-content operators of a graphic (\op{BDC} and \op{EMC}) stay in the page content;
+only the graphic itself goes into the form XObject.
+The \texttt{Figure} element of the structure tree and its \texttt{BBox} are the same with and without \pkg{strokereset}.
+The same holds for a graphic placed as an artifact (the \texttt{artifact} key).
+
+\subsection{A package for the same problem}
+
+\pkg{graphicxpdf} (\url{https://github.com/munepi/graphicxpdf}) deals with the same problem in another way.
+It encloses a PDF graphic between \op{q} and \op{Q} and resets the state there.
+It resets more than \pkg{strokereset} does: colour and the text state are reset as well.
+\pkg{strokereset} limits what it resets to the five line values, and lets colour be inherited.
+
+%======================================================================
+\section{Limitations}
+
+\begin{itemize}
+  \item With an unsupported driver, such as dvips, the package issues a warning and does nothing.
+  \item If the internals of \pkg{graphics} change and the command that places a graphic (\cs{Gin@setfile}) no longer
+    has the expected form, the package writes an Info message to the log and handles only the graphics types
+    known at the start of the document.
+  \item With \hologo{LuaTeX} and \hologo{pdfTeX}, each placement of a graphic adds one form XObject.
+    The graphic itself is still stored once, however many times it is placed.
+  \item Colour, opacity and the text state are not reset (Section~\ref{sec:scope}).
+  \item Values set inside a graphic are not changed. Lines of width 0 (\op{0 w}) are not changed either.
+  \item Only the balance of \op{q} and \op{Q} is checked in the argument of \cs{strokeresetset}.
+    Whether it is otherwise a valid sequence of PDF operators is not checked.
+\end{itemize}
+
+%======================================================================
+\section{Files}\label{sec:files}
+
+The files in \texttt{doc/latex/strokereset/} are listed without the directory.
+Each \texttt{-en} file has a Japanese counterpart (\texttt{-ja}).
+
+\begin{srtable}{tab:files}{Files}
+\begin{tabular}{lp{.38\linewidth}}\toprule
+  File & Contents\\\midrule
+  \texttt{tex/latex/strokereset/strokereset.sty} & The package\\
+  \texttt{strokereset-en.pdf} & User manual (this document)\\
+  \texttt{strokereset-theory-en.pdf} & Theory part\\
+  \texttt{strokereset-doc.sty} & Common parts of the documentation\\
+  \texttt{strokereset-doc-sample.tex} & The sample graphic\\
+  \texttt{strokereset-doc-measure.tex} & Document for measuring the line widths\\
+  \texttt{strokereset-doc.dat} & The measured values\\
+  \texttt{doc/run.sh} & Script that runs the tests and builds the documentation\\
+  \texttt{doc/test/} & Test documents\\\bottomrule
+\end{tabular}
+\end{srtable}
+
+%======================================================================
+\section{Tests}\label{sec:test}
+
+\begin{code}
+cd doc
+./run.sh test   # the tests
+./run.sh doc    # make the sample, measure the line widths, build the documentation
+./run.sh all    # both
+\end{code}
+
+\texttt{run.sh} sets \texttt{TEXMFHOME} to the top level of the repository, so the package can be tried
+without installing it.
+The tests check the following.
+
+\begin{itemize}
+  \item A line with no line width set is 1\,bp wide when the package is loaded, and has the line width of the caller
+    under \cs{strokeresetoff} (six routes).
+  \item The line width of the frame of an \cs{fbox} does not change (the state set for a graphic does not leak out).
+  \item The positions of the text and of the graphics are the same with and without \pkg{strokereset}.
+  \item In tagged PDF, the sequence of marked-content operators in the page content and the structure tree are
+    the same with and without \pkg{strokereset}, and the file passes PDF/UA-2 validation (veraPDF).
+  \item The package acts, and the rendering does not change, for each of: a box with a graphic used repeatedly,
+    clipping (\texttt{trim}, \texttt{viewport}), a graphics type declared in the document body, an upper-case extension,
+    and rotation. dvipdfmx issues no warning.
+  \item A warning is issued when \op{q} and \op{Q} do not balance in the argument of \cs{strokeresetset}.
+  \item One warning is issued with an unsupported driver.
+\end{itemize}
+
+The tests compare the results with the expected ones.
+If any of them differs, the script prints \texttt{FAIL} and exits with failure.
+
+Building the documentation fails when a value stated in the text differs from the measured one.
+
+%======================================================================
+\section{License}
+
+MIT License. Copyright (c) 2026 Yuwsuke Kieda
+
+The full text is in the file \texttt{LICENSE} of the repository.\\
+\url{https://github.com/yuw/texmf-strokereset}
+
+\end{document}

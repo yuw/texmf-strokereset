@@ -1,208 +1,245 @@
-# strokereset.sty — 図版をPDFの既定の線の状態から描かせる
+# strokereset.sty — drawing included graphics from the default PDF line state
 
-`\includegraphics`で置く図版を，PDFの既定のグラフィックス状態から描き始めさせる．
+A Japanese README is in [README-ja.md](README-ja.md).
 
-既定の状態とは，PDFの規格（ISO 32000）がグラフィックス状態の初期値として定める次の5つの値のこと．
-括弧の中は，Adobe Illustratorの線パネルでの呼び方である．
+`strokereset` makes every graphic placed with `\includegraphics` start from the default graphics state of PDF.
 
-| 規格の名称 | 演算子 | 既定値 | 意味（Illustratorの呼び方） |
+The default state means the following five values, which the PDF standard (ISO 32000) defines as the initial
+values of the graphics state. The names in parentheses are those used in the Stroke panel of Adobe Illustrator.
+
+| Name in the standard | Operator | Default | Meaning (name in Illustrator) |
 |---|---|---|---|
-| line width | `w` | `1` | 線の太さ1bp（線幅） |
-| line cap | `J` | `0`（butt cap） | 線の端を端点で直角に切り落とす（バット線端） |
-| line join | `j` | `0`（miter join） | 折れ線の角を，外側の縁を延ばして尖らせる（マイター結合） |
-| miter limit | `M` | `10` | 角の尖りの長さが線幅の10倍を超えたら，尖らせずに角を落とす（マイター結合の「制限」） |
-| dash pattern | `d` | `[] 0` | 実線（破線なし） |
+| line width | `w` | `1` | Lines are 1bp wide (stroke weight) |
+| line cap | `J` | `0` (butt cap) | The line is squared off at its endpoint (Butt Cap) |
+| line join | `j` | `0` (miter join) | The outer edges of the two segments are extended until they meet (Miter Join) |
+| miter limit | `M` | `10` | When the miter would be longer than 10 times the line width, the corner is beveled instead (the miter limit of Miter Join) |
+| dash pattern | `d` | `[] 0` | Solid line (no dashes) |
 
-ほかの値は次のとおり．
+The other values are as follows.
 
-- line capの`1`はround cap（丸型線端），`2`はprojecting square cap（突出線端：線幅の半分だけ端点から延ばす）．
-- line joinの`1`はround join（ラウンド結合），`2`はbevel join（ベベル結合：角を斜めに落とす）．
+- Line cap `1` is the round cap (Round Cap); `2` is the projecting square cap (Projecting Cap: the line extends
+  beyond the endpoint by half the line width).
+- Line join `1` is the round join (Round Join); `2` is the bevel join (Bevel Join: the corner is cut off).
 
-クラスには依存しない．前提は`graphics`／`graphicx`だけである．
+The package does not depend on any class. It requires only `graphics` or `graphicx`.
 
 ```latex
 \usepackage{graphicx}
-\usepackage{strokereset}   % graphicxの前でも後でもよい
+\usepackage{strokereset}   % before or after graphicx
 ```
 
-## 問題
+## The problem
 
-PDFのグラフィックス状態の線幅は，何も指定しなければ1bpである．
-ところが，PDFの図版はForm XObjectとして置かれ，Formは呼び出した時点のグラフィックス状態を引き継ぐ．
-そのため，図版の中で線幅（`w`）を指定する前に引いた線は，1bpでなく呼び出し側でそのとき効いている線幅で引かれる．
+The line width of the PDF graphics state is 1bp unless something else is set.
+A PDF graphic, however, is placed as a form XObject, and a form inherits the graphics state that is current where it
+is invoked.
+A line that a graphic strokes before setting a line width (`w`) is therefore stroked with the line width in effect
+at the caller, not with 1bp.
 
-TeXの文書では，罫や枠を引いたあとの0.4pt（0.3985bp）などが効いていることが多い．
-このとき，図版を単体で開けば1bpの線が，文書に置くと0.4bpほどの細い線になる．
-図版を縮小して置けば，その分さらに細くなる（たとえば50%で置くと，0.5bpのはずの線が0.2bpになる）．
+In a TeX document, a line width such as 0.4pt (0.3985bp), left from drawing rules and frames, is often in effect.
+A line that is 1bp wide when the graphic is opened on its own then becomes a thin line of about 0.4bp in the document.
+If the graphic is placed reduced, the line gets thinner still (placed at 50%, for example, a line that should be
+0.5bp wide becomes 0.2bp wide).
 
-図版を作るソフトウェアによっては，最初の線の前に線幅を書き出さないことがある．
-line cap（`J`），line join（`j`），dash pattern（`d`）についても同じことが起きる．
+Some software that produces graphics writes no line width before the first line.
+The same happens for the line cap (`J`), the line join (`j`) and the dash pattern (`d`).
 
-## 仕組み
+## How it works
 
-`graphics`が図版の種類ごとに呼ぶ命令（`\Ginclude@pdf`，`\Ginclude@png`など）を包む．
-包むのは，図版を置くときである．`graphics`が図版を置く命令（`\Gin@setfile`）の手前で，その図版の種類の命令を包む．
-備えとして，拡張子の規則（`\Gin@extensions`と`\Gin@rule@<拡張子>`）に出てくる種類も，文書の始めにまとめて包む．
+The package wraps the commands that `graphics` calls for each type of graphic (`\Ginclude@pdf`, `\Ginclude@png`
+and so on).
+The wrapping is done when a graphic is placed: just before the command with which `graphics` places a graphic
+(`\Gin@setfile`), the command for the type of that graphic is wrapped.
+As a safeguard, the types that appear in the extension rules (`\Gin@extensions` and `\Gin@rule@<extension>`)
+are also wrapped together at the start of the document.
 
-包んだ命令は，図版の手前でグラフィックス状態を保存し，既定の状態（`1 w 0 J 0 j 10 M [] 0 d`）を置いて図版を描き，
-その後で状態を元に戻す．保存して戻す手段は，エンジンによって違う．
+A wrapped command saves the graphics state before the graphic, sets the default state
+(`1 w 0 J 0 j 10 M [] 0 d`), draws the graphic, and restores the state afterwards.
+The means of saving and restoring depends on the engine.
 
-- LuaTeXとpdfTeX：種類ごとの命令が出す箱を，`graphics`が求める大きさにしてから，Form XObjectに入れる．
-  Formの中の先頭で，既定の状態を置く．Formの呼び出しは，前後で状態を保存して元に戻す．
-- dvipdfmx・xdvipdfmx：Formを作らず，状態を保存する`\special`と元に戻す`\special`で，既定の状態と図版を囲む．
+- LuaTeX and pdfTeX: the box that the command for the type produces is given the size requested by `graphics`
+  and put into a form XObject. The default state is set at the start of the form. Invoking a form saves the state
+  before and restores it after.
+- dvipdfmx and xdvipdfmx: no form is made; the default state and the graphic are enclosed between a `\special` that
+  saves the state and a `\special` that restores it.
 
-どちらでも，置いた状態が図版の外へ漏れることはない．
+In both cases, the state that was set does not leak out of the graphic.
 
-その外側の`\Ginclude@graphics`ごと包まないのは，タグ付きPDF（`\DocumentMetadata{tagging=on}`）のためである．
-タグ付きPDFでは，図版の内容の印（`BDC`／`EMC`）が`\Ginclude@graphics`の中で種類ごとの命令の前後に置かれる．
-`\Ginclude@graphics`ごとFormに入れると，この印までFormの中に入り，構造木のFigureが内容を持たなくなる．
-種類ごとの命令だけを包めば，印はページの内容に残り，Formに入るのは図版そのものだけになる．
+`\Ginclude@graphics`, one level further out, is not wrapped as a whole, because of tagged PDF
+(`\DocumentMetadata{tagging=on}`).
+In tagged PDF, the marked-content operators of a graphic (`BDC`/`EMC`) are placed inside `\Ginclude@graphics`,
+before and after the command for the type.
+If `\Ginclude@graphics` as a whole were put into a form, these marks would go into the form too, and the Figure
+element of the structure tree would have no content.
+When only the command for the type is wrapped, the marks stay in the page content and only the graphic itself goes
+into the form.
 
-図版を置くときに包むので，本文の中で`\DeclareGraphicsRule`で足した種類にも効く．
-`\Gin@setfile`が想定の形（3つの引数を取る命令）でないときは，ログにInfoを書き，文書の始めにまとめて包むだけにする．
-`graphics`が図版を置く途中でないところで種類ごとの命令が直接呼ばれたときは，何もせず元の命令に渡す．
+Since the wrapping is done when a graphic is placed, it also covers a type declared with `\DeclareGraphicsRule`
+in the document body.
+If `\Gin@setfile` does not have the expected form (a command with three arguments), the package writes an Info
+message to the log and only wraps the types together at the start of the document.
+If a command for a type is called directly while `graphics` is not placing a graphic, the package does nothing
+and passes the call on to the original command.
 
-色（`g`・`G`・`cs`・`CS`）は戻さない．`\color`で図版に色を付ける使い方を壊さないためである．
+Colour (`g`, `G`, `cs`, `CS`) is not reset, so as not to break the practice of colouring a graphic with `\color`.
 
-図版の位置・大きさ・箱の寸法は変わらない．変わるのは，線幅などを指定せずに引いた線の見え方だけである．
+The position, the size and the box dimensions of a graphic do not change. Only the appearance of the lines stroked
+without setting the line width and the like changes.
 
-Formに入れずに，図版の前後を`q`／`Q`で囲む方法もある．
-ただし，pdfTeXとLuaTeXは，原点を`cm`演算子の積み重ねで動かし，その位置を覚えている．
-そのため，`q`と`Q`が別の位置にあると，覚えている原点とずれ，後ろの文字が動く．
-`\pdfsave`／`\pdfrestore`（LuaTeXでは`\pdfextension save`／`restore`）を同じ位置に置き，
-図版を幅0の箱に入れてその右に置けば，この方法も使える．
-LuaTeXとpdfTeXでは，位置の扱いに気を配らずに済むので，Formに入れる方法を採った．
-代わりに，図版を置くたびにFormが1つ増える．
+Instead of putting a graphic into a form, it can also be enclosed between `q` and `Q`.
+pdfTeX and LuaTeX, however, move the origin by accumulating `cm` operators and remember where it is.
+When `q` and `Q` are at different positions, the origin no longer agrees with the remembered one, and the text
+that follows moves.
+This method can still be used by putting `\pdfsave` and `\pdfrestore` (`\pdfextension save` and `restore` in LuaTeX)
+at the same position and placing the graphic to the right of them in a box of width 0.
+With LuaTeX and pdfTeX, this package uses a form instead, since no care about positions is then needed.
+The price is that each placement of a graphic adds one form.
 
-dvipdfmx・xdvipdfmxでは，逆に，囲む方法を採った．
-dvipdfmxは位置を自分で管理しており，`pdf:btrans`と`pdf:etrans`（`q`と`Q`を出す）で囲んでも後ろの文字は動かない．
-名前の付いたForm（`pdf:bxobj`）を使うと，図版を入れた箱が使い回されたとき（`\sbox`に入れて`\usebox`で何度も置くなど），
-同じ名前の定義が何度も出て，dvipdfmxが警告する．囲む方法には，この問題がない．
-どちらの方法でも，図版は既定の状態から描かれ，置いた状態は外へ漏れない．
+With dvipdfmx and xdvipdfmx, on the contrary, the package uses the enclosing method.
+dvipdfmx manages positions itself, and enclosing between `pdf:btrans` and `pdf:etrans` (which emit `q` and `Q`)
+does not move the text that follows.
+With a named form (`pdf:bxobj`), a box containing a graphic that is used repeatedly (put into an `\sbox` and placed
+several times with `\usebox`, for example) emits the definition under the same name repeatedly, and dvipdfmx warns.
+The enclosing method does not have this problem.
+With either method, the graphic is drawn from the default state and the state that was set does not leak out.
 
-## 命令
+## Commands
 
-| 入力 | 意味 |
+| Input | Meaning |
 |---|---|
-| `\strokeresetset{<PDFの演算子列>}` | 置く状態を変える．既定は`1 w 0 J 0 j 10 M [] 0 d` |
-| `\strokeresetoff`／`\strokereseton` | 以降の図版で止める／戻す．グループの中で使えば，そのグループの中だけに効く |
+| `\strokeresetset{<PDF operators>}` | Changes the state that is set. The default is `1 w 0 J 0 j 10 M [] 0 d` |
+| `\strokeresetoff` / `\strokereseton` | Turn the package off / on for the graphics that follow. Used in a group, they act only in that group |
 
-## 対応するエンジン
+## Supported engines
 
-| エンジン・ドライバ | 動作 |
+| Engine and driver | What is done |
 |---|---|
-| LuaTeX（PDF出力） | `\saveboxresource`でFormに入れる |
-| pdfTeX（PDF出力） | `\pdfxform`でFormに入れる |
-| dvipdfmx・xdvipdfmx | `\special{pdf:btrans}`と`{pdf:etrans}`で囲む（Formは作らない） |
-| ほか（dvipsなど） | 何もしない．警告を1つ出す |
+| LuaTeX (PDF output) | The graphic is put into a form with `\saveboxresource` |
+| pdfTeX (PDF output) | The graphic is put into a form with `\pdfxform` |
+| dvipdfmx, xdvipdfmx | The graphic is enclosed between `\special{pdf:btrans}` and `{pdf:etrans}` (no form is made) |
+| others (dvips and so on) | Nothing. One warning is issued |
 
-dvipdfmxの経路は，`graphics`のドライバ（`\Gin@driver`）が`dvipdfmx.def`か`xetex.def`のときに使う．
-(u)pLaTeX，DVI出力のLaTeX・LuaLaTeX，XeLaTeXがこれに当たる．(u)pLaTeXでは，オプションを付けないと
-既定のドライバが`dvips.def`になるので，`\documentclass[dvipdfmx]{...}`のように指定する．
+The dvipdfmx route is used when the driver of `graphics` (`\Gin@driver`) is `dvipdfmx.def` or `xetex.def`.
+This is the case for (u)pLaTeX, LaTeX and LuaLaTeX with DVI output, and XeLaTeX. With (u)pLaTeX, the default driver
+is `dvips.def` unless an option is given, so give it as in `\documentclass[dvipdfmx]{...}`.
 
-EPSの図版は，dvipdfmxがGhostscriptで別のPDFに変換して置くので，もともと呼び出し側の線幅を引き継がない．
+With dvipdfmx, an EPS graphic is converted to a separate PDF by Ghostscript before it is placed, so it does not
+inherit the line width of the caller in the first place.
 
-## 説明書
+## Documentation
 
-`doc/latex/strokereset/`に，2つの文書がある．
+There are two documents in `doc/latex/strokereset/`, each in English (`-en`) and in Japanese (`-ja`).
 
-| 文書 | 内容 |
+| Document | Contents |
 |---|---|
-| `strokereset-ja.pdf` | マニュアル．使い方，命令，戻るものと戻らないもの，起きる場所，エンジンによる違い，他のパッケージとの併用，制限 |
-| `strokereset-theory-ja.pdf` | 理論編．要請，定義，命題と証明，モデルと実装の照らし合わせ |
+| `strokereset-en.pdf`, `strokereset-ja.pdf` | User manual: usage, commands, what is reset and what is not, where the problem occurs, differences between the engines, use with other packages, limitations |
+| `strokereset-theory-en.pdf`, `strokereset-theory-ja.pdf` | Theory part: requirements, definitions, propositions and proofs, comparison of the model with the implementation |
 
-説明書の見本は実際にstrokeresetで図版を置いて組み，線の太さの数値は組上りのPDFから測って出している．
-`doc/run.sh doc`で組む（`doc/run.sh test`は下の試験を，`doc/run.sh all`は両方を行う）．
-測った値が文と合わないと失敗する．
+The samples in the documentation are really typeset with strokereset, and the line widths quoted are measured from
+the output PDF.
+Build the documentation with `doc/run.sh doc` (`doc/run.sh test` runs the tests below, and `doc/run.sh all` does both).
+The build fails when a measured value differs from the text.
 
-## 試験
+## Tests
 
-`doc/test/run.sh`で組んで確かめる．`mutool`，`pdftops`，`qpdf`，`pdfinfo`，`verapdf`を使う（`verapdf`が無ければ，その検証だけ飛ばす）．
-線幅と位置は，`mutool trace`が報告する値で見る．
-結果を1行ずつ印字し，想定と比べる．食い違いが1つでもあれば`FAIL`と書き，失敗で終わる．
+`doc/test/run.sh` typesets the test documents and checks them. It uses `mutool`, `pdftops`, `qpdf`, `pdfinfo` and
+`verapdf` (if `verapdf` is missing, only that validation is skipped).
+Line widths and positions are taken from what `mutool trace` reports.
+The script prints one line per result and compares it with the expected one. If any of them differs, it prints
+`FAIL` and exits with failure.
 
-### 図版と文書
+### The graphic and the document
 
-- `fig.tex`：試験の図版`fig.pdf`を作る．100bp×20bpの中に水平線を1本引くだけで，線幅（`w`）を指定しない．
-  そのため，この線は呼び出し側でそのとき効いている線幅で引かれる．
-- `t.tex`：直前に線幅0.3を置いてから，次の3つを置く．
-  1. 図版をそのまま置く．
-  2. 図版を50%に縮小し，30°回して`\fbox`で囲む．
-  3. 図版を`\strokeresetoff`のグループの中で置く．
+- `fig.tex` makes the test graphic `fig.pdf`. It only strokes one horizontal line in an area of 100bp × 20bp,
+  and sets no line width (`w`).
+  The line is therefore stroked with the line width in effect at the caller.
+- `t.tex` sets the line width to 0.3 and then places the following three.
+  1. The graphic as it is.
+  2. The graphic reduced to 50%, rotated by 30° and enclosed in an `\fbox`.
+  3. The graphic in a group with `\strokeresetoff`.
 
-  `\WITHOUTSTROKERESET`を定義して組むと，文書の始めから`\strokeresetoff`にする（比較用の「なし」）．
+  When `\WITHOUTSTROKERESET` is defined beforehand, `\strokeresetoff` is in effect from the start of the document
+  (the "without" side of the comparison).
 
-### 想定する結果
+### Expected results
 
-`t.tex`を，LuaLaTeX・pdfLaTeX・XeLaTeX・pLaTeX・upLaTeX・DVI出力のLuaLaTeX（後の4つはdvipdfmx）の
-6つの経路で，strokeresetのありとなしの2通りに組む．
+`t.tex` is typeset through six routes, LuaLaTeX, pdfLaTeX, XeLaTeX, pLaTeX, upLaTeX and LuaLaTeX with DVI output
+(the last four with dvipdfmx), each with and without strokereset.
 
-| 見るもの | あり | なし | 確かめること |
+| What is looked at | With | Without | What is checked |
 |---|---|---|---|
-| 1と2の図版の中の線幅 | 1 | 0.3 | strokeresetが既定の状態を置き，呼び出し側の0.3を引き継がない |
-| 3の図版の中の線幅 | 0.3 | 0.3 | `\strokeresetoff`で止まり，グループの中だけに効く |
-| `\fbox`の枠の4本の線幅 | 0.4pt | 0.4pt | 図版のために置いた状態が，図版の外へ漏れない |
-| 文字と図版の位置（0.001bp単位） | 同じ | 同じ | 図版を包んでも，図版と後ろの文字の位置が変わらない |
+| Line width inside graphics 1 and 2 | 1 | 0.3 | strokereset sets the default state; the 0.3 of the caller is not inherited |
+| Line width inside graphic 3 | 0.3 | 0.3 | `\strokeresetoff` turns the package off, within the group only |
+| Line widths of the four sides of the `\fbox` | 0.4pt | 0.4pt | The state set for a graphic does not leak out of the graphic |
+| Positions of the text and the graphics (unit 0.001bp) | same | same | Wrapping a graphic does not move the graphic or the text that follows |
 
-線幅は，図版の中の座標で見た値である．2の図版は50%に縮小しているので，紙の上の太さはその半分になる．
+The line widths are values in the coordinates inside the graphic. Graphic 2 is reduced to 50%, so its width on paper
+is half of that.
 
-`u.tex`は，(u)pLaTeX＋dvipdfmxで，strokeresetを`graphicx`より前に読み，PDFとEPSの図版を置く．
-PDFの図版の線幅が，ありで1，なしで0.3になることを見る．EPSの図版は，ありとなしで同じになることを見る．
-ただし，`pdftops`で作るEPSは自分で線幅を指定しているので，EPSの図版は，呼び出し側の線幅を
-引き継がないことの確かめにはならない．EPSの図版を置いても，エラーなく組めることの確かめである．
+`u.tex` loads strokereset before `graphicx` and places a PDF graphic and an EPS graphic, with (u)pLaTeX + dvipdfmx.
+The line width of the PDF graphic should be 1 with the package and 0.3 without. The EPS graphic should be the same
+with and without.
+An EPS made with `pdftops` sets its line width itself, however, so the EPS graphic does not show that the line
+width of the caller is not inherited. It shows that a document with an EPS graphic typesets without errors.
 
-### 図版の置き方
+### Ways of placing a graphic
 
-`opt.tex`を，LuaLaTeX・pdfLaTeX・XeLaTeX・upLaTeX（dvipdfmx）で組む．場合は6つある．
+`opt.tex` is typeset with LuaLaTeX, pdfLaTeX, XeLaTeX and upLaTeX (dvipdfmx). There are six cases.
 
-| 場合 | 図版の置き方 |
+| Case | How the graphic is placed |
 |---|---|
-| 1 | 図版を入れた箱（`\sbox`）を，`\usebox`で3回置く |
-| 2 | `trim`で切り抜く |
-| 3 | `viewport`で切り抜き，幅を指定する |
-| 4 | 本文の中で`\DeclareGraphicsRule`で足した種類の図版 |
-| 5 | 大文字の拡張子（`.PDF`） |
-| 6 | 幅と高さの同時指定と，回転 |
+| 1 | A box containing the graphic (`\sbox`) is placed three times with `\usebox` |
+| 2 | Clipped with `trim` |
+| 3 | Clipped with `viewport`, with a width given |
+| 4 | A graphic of a type declared with `\DeclareGraphicsRule` in the document body |
+| 5 | An upper-case extension (`.PDF`) |
+| 6 | Width and height given together, and rotation |
 
-| 見るもの | あり | なし | 確かめること |
+| What is looked at | With | Without | What is checked |
 |---|---|---|---|
-| 図版の中の線幅（直前に0.3を置く） | 1 | 0.3 | どの置き方でもstrokeresetが効く |
-| 描画（線幅を置かずに組み，300dpiの画素で比べる） | 同じ | 同じ | 切り抜きや回転の結果が，図版を包んでも変わらない |
+| Line width inside the graphic (0.3 set just before) | 1 | 0.3 | strokereset acts however the graphic is placed |
+| Rendering (typeset with no line width set; pixels compared at 300dpi) | same | same | Clipping and rotation give the same result when the graphic is wrapped |
 
-upLaTeXでは，dvipdfmxが警告を出さないことも見る．
-場合1は，名前の付いたFormを使う実装では，dvipdfmxが`Object ... already defined.`と警告する．
+With upLaTeX, it is also checked that dvipdfmx issues no warning.
+In case 1, an implementation that uses a named form makes dvipdfmx warn `Object ... already defined.`
 
-### 引数の検査と逃げ道
+### Argument check and fallback
 
-`guard.tex`をLuaLaTeXで組む．
+`guard.tex` is typeset with LuaLaTeX.
 
-- `\strokeresetset`の引数で`q`と`Q`が釣り合っていないとき，警告が出る（釣り合っていない2つで警告2件，釣り合っている3つでは出ない）．
-- `graphics`が図版を置く途中でないところで包む命令を直接呼ぶと，中身がそのまま出る（幅が同じ）．
+- A warning is issued when `q` and `Q` do not balance in the argument of `\strokeresetset` (two warnings for the two
+  unbalanced arguments, none for the three balanced ones).
+- When the wrapping command is called directly while `graphics` is not placing a graphic, its content comes out
+  as it is (the widths are the same).
 
-### 対応していないドライバ
+### Unsupported driver
 
-`t.tex`を，ドライバをdvipsにしてupLaTeXで組む．エラーにならず，strokeresetの警告が1つ出る．
-対応しているドライバでは，この警告は出ない．
+`t.tex` is typeset with upLaTeX with the driver set to dvips. There is no error, and strokereset issues one warning.
+With a supported driver, this warning is not issued.
 
-### タグ付きPDF
+### Tagged PDF
 
-`tag.tex`は，`\DocumentMetadata{tagging=on,pdfstandard=ua-2}`で組む文書である．
-直前に線幅0.3を置いてから，代替テキスト付きの図版（構造木ではFigure）と，アーティファクトとして扱う図版を置く．
-LuaLaTeXとpdfLaTeXで，strokeresetのありとなしの2通りに組む．`qpdf`，`pdfinfo`，`verapdf`も使う．
+`tag.tex` is a document typeset with `\DocumentMetadata{tagging=on,pdfstandard=ua-2}`.
+After setting the line width to 0.3, it places a graphic with alternative text (a Figure in the structure tree)
+and a graphic treated as an artifact.
+It is typeset with LuaLaTeX and pdfLaTeX, each with and without strokereset. `qpdf`, `pdfinfo` and `verapdf` are
+used as well.
 
-| 見るもの | 想定する結果 | 確かめること |
+| What is looked at | Expected result | What is checked |
 |---|---|---|
-| 図版の中の線幅 | ありで1，なしで0.3 | タグ付きPDFでもstrokeresetが効く |
-| ページの内容の印（`BDC`・`BMC`・`EMC`）と図版の呼び出し（`Do`）の並び | ありとなしで同じ | 印がFormの中に入らず，ページの内容に残る |
-| 構造木（`pdfinfo -struct-text`） | ありとなしで同じ | Figureが内容とBBoxを持ったままである |
-| `verapdf`のPDF/UA-2の検証 | 合格 | タグ付きPDFとして壊れていない |
+| Line width inside the graphics | 1 with, 0.3 without | strokereset acts in tagged PDF too |
+| Sequence of marks (`BDC`, `BMC`, `EMC`) and invocations of graphics (`Do`) in the page content | same with and without | The marks do not go into the form; they stay in the page content |
+| Structure tree (`pdfinfo -struct-text`) | same with and without | The Figure keeps its content and its BBox |
+| PDF/UA-2 validation by `verapdf` | pass | The file is not broken as tagged PDF |
 
-印の並びを比べるときは，図版の呼び出しの名前（なしでは`/Im1`，ありでは`/Fm1`）をそろえる．
-Formの中身は比べない．
+When the sequences of marks are compared, the names of the invoked graphics (`/Im1` without, `/Fm1` with) are
+made the same.
+The content of the forms is not compared.
 
-`\Ginclude@graphics`ごとFormに入れる実装では，印の並びと構造木が「違う」と出る．
-`verapdf`の検証は，その実装でも合格になるので，この誤りは見つけられない．
+An implementation that puts `\Ginclude@graphics` as a whole into a form gives "different" for the sequence of marks
+and for the structure tree.
+The `verapdf` validation passes with that implementation too, so it does not detect this mistake.
 
-## ライセンス
+## License
 
-MIT License．`LICENSE`を参照．
+MIT License. See `LICENSE`.
