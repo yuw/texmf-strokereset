@@ -108,6 +108,11 @@ dvipdfmxの経路は，`graphics`のドライバ（`\Gin@driver`）が`dvipdfmx.
 
 EPSの図版は，dvipdfmxがGhostscriptで別のPDFに変換して置くので，もともと呼び出し側の線幅を引き継がない．
 
+## 同じ目的のパッケージ
+
+[graphicxpdf](https://github.com/munepi/graphicxpdf)は，同じ問題（文書に置いたPDFの図版が，呼び出し側のグラフィックス状態を引き継ぐこと）を扱う．
+strokeresetは，同じ目的に別の方法で応えるものである．
+
 ## 説明書
 
 `doc/latex/strokereset/`に，2つの文書がある．それぞれに日本語版（`-ja`）と英語版（`-en`）がある．

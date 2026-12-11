@@ -131,6 +131,12 @@ is `dvips.def` unless an option is given, so give it as in `\documentclass[dvipd
 With dvipdfmx, an EPS graphic is converted to a separate PDF by Ghostscript before it is placed, so it does not
 inherit the line width of the caller in the first place.
 
+## A package with the same purpose
+
+[graphicxpdf](https://github.com/munepi/graphicxpdf) deals with the same problem: a PDF graphic placed in a document
+inherits the graphics state of the caller.
+strokereset answers the same purpose with a different approach.
+
 ## Documentation
 
 There are two documents in `doc/latex/strokereset/`, each in English (`-en`) and in Japanese (`-ja`).
