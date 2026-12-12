@@ -11,3 +11,6 @@ doc/latex/strokereset/*.out
 doc/latex/strokereset/*.toc
 !doc/test/opt.tex
 !doc/test/guard.tex
+
+# CTANに出すアーカイブ（tools/ctan/mkctan.shで作る）
+/build/

@@ -27,7 +27,7 @@
 line state of PDF (line width 1\,bp, and so on).
 It works with \hologo{LuaTeX}, \hologo{pdfTeX}, dvipdfmx and \hologo{XeTeX}.
 This document describes how to use the package.
-Why the method works is formalized and proved in the theory part (\texttt{strokereset-theory-en.pdf}).
+Why the method works is formalized and proved in the theory part (\texttt{strokereset-theory-en.pdf}, in the repository).
 
 The samples in this document are really typeset with \pkg{strokereset}.
 The line widths quoted are measured from the output PDF every time the documentation is built.
@@ -126,6 +126,9 @@ The warning is there so that a forgotten driver option with (u)\pLaTeX{} does no
 %======================================================================
 \section{Installation}
 
+If the package is in your \TeX\ distribution (\TeX\ Live and so on), nothing has to be done.
+
+To install it from the repository (\url{https://github.com/yuw/texmf-strokereset}), do as follows.
 The top level of the repository is itself a texmf tree.
 Put it over \texttt{TEXMFHOME} or a similar tree, or name it as an additional tree.
 
@@ -337,12 +340,11 @@ only the graphic itself goes into the form XObject.
 The \texttt{Figure} element of the structure tree and its \texttt{BBox} are the same with and without \pkg{strokereset}.
 The same holds for a graphic placed as an artifact (the \texttt{artifact} key).
 
-\subsection{A package for the same problem}
+\subsection{A package with the same purpose}
 
-\pkg{graphicxpdf} (\url{https://github.com/munepi/graphicxpdf}) deals with the same problem in another way.
-It encloses a PDF graphic between \op{q} and \op{Q} and resets the state there.
-It resets more than \pkg{strokereset} does: colour and the text state are reset as well.
-\pkg{strokereset} limits what it resets to the five line values, and lets colour be inherited.
+\pkg{graphicxpdf} (\url{https://github.com/munepi/graphicxpdf}) deals with the same problem:
+a PDF graphic placed in a document inherits the graphics state of the caller.
+\pkg{strokereset} answers the same purpose with a different approach.
 
 %======================================================================
 \section{Limitations}
@@ -367,6 +369,9 @@ It resets more than \pkg{strokereset} does: colour and the text state are reset 
 
 The files in \texttt{doc/latex/strokereset/} are listed without the directory.
 Each \texttt{-en} file has a Japanese counterpart (\texttt{-ja}).
+Table~\ref{tab:files} gives the locations in the repository.
+In the distribution on CTAN, the package is in \texttt{tex/}, the documentation and its parts are in \texttt{doc/},
+and the theory part, \texttt{doc/run.sh} and \texttt{doc/test/} are not included.
 
 \begin{srtable}{tab:files}{Files}
 \begin{tabular}{lp{.38\linewidth}}\toprule
@@ -385,6 +390,8 @@ Each \texttt{-en} file has a Japanese counterpart (\texttt{-ja}).
 
 %======================================================================
 \section{Tests}\label{sec:test}
+
+The tests are run in the repository.
 
 \begin{code}
 cd doc
